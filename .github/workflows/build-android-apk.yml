@@ -33,20 +33,21 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
-      - name: Prepare Android SDK directory permissions
+      - name: Configure Android SDK
         run: |
-          if [ -d /usr/local/lib/android/sdk ]; then
-            sudo chown -R "$USER:$USER" /usr/local/lib/android/sdk
+          SDK_DIR="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_DIR" >> "$GITHUB_ENV"
+          echo "sdk.dir=$SDK_DIR" > android/local.properties
+          sudo mkdir -p "$SDK_DIR/licenses"
+          sudo chmod -R 777 "$SDK_DIR/licenses"
+          SDKMANAGER=$(find "$SDK_DIR/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -n 1 || true)
+          if [ -n "$SDKMANAGER" ]; then
+            yes | sudo -E "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+            if [ ! -d "$SDK_DIR/platforms/android-36" ] || [ ! -d "$SDK_DIR/build-tools/36.0.0" ]; then
+              sudo -E "$SDKMANAGER" "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+            fi
           fi
-
-      - name: Setup Android SDK
-        id: setup-android
-        uses: android-actions/setup-android@v4
-        with:
-          packages: |
-            platform-tools
-            platforms;android-36
-            build-tools;36.0.0
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
