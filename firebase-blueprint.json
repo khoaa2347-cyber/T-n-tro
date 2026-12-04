@@ -1,0 +1,124 @@
+{
+  "entities": {
+    "UserPrivateProfile": {
+      "title": "UserPrivateProfile",
+      "description": "Private player progression, email, points, gems, unlocked weapons, and earned skins.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "minLength": 3, "maxLength": 160 },
+        "displayName": { "type": "string", "minLength": 2, "maxLength": 32 },
+        "playerTag": { "type": "string", "minLength": 4, "maxLength": 20, "pattern": "^[A-Z0-9\\-]+$" },
+        "points": { "type": "number" },
+        "gems": { "type": "number" },
+        "unlockedWeapons": { "type": "array" },
+        "equippedWeapon": { "type": "string", "enum": ["sword", "dual_blades", "greathammer", "bow", "dagger"] },
+        "skins": { "type": "array" },
+        "equippedSkin": { "type": "string", "minLength": 1, "maxLength": 48 },
+        "soloWins": { "type": "number" },
+        "soloLosses": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "email",
+        "displayName",
+        "playerTag",
+        "points",
+        "gems",
+        "unlockedWeapons",
+        "equippedWeapon",
+        "skins",
+        "equippedSkin",
+        "soloWins",
+        "soloLosses",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PublicPlayerProfile": {
+      "title": "PublicPlayerProfile",
+      "description": "Public non-PII player directory profile for friend search and 1v1 matchmaking.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 2, "maxLength": 32 },
+        "playerTag": { "type": "string", "minLength": 4, "maxLength": 20, "pattern": "^[A-Z0-9\\-]+$" },
+        "equippedWeapon": { "type": "string", "enum": ["sword", "dual_blades", "greathammer", "bow", "dagger"] },
+        "equippedSkin": { "type": "string", "minLength": 1, "maxLength": 48 },
+        "soloWins": { "type": "number" },
+        "soloLosses": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "playerTag",
+        "equippedWeapon",
+        "equippedSkin",
+        "soloWins",
+        "soloLosses",
+        "updatedAt"
+      ]
+    },
+    "FriendRequest": {
+      "title": "FriendRequest",
+      "description": "Friend request sent by a player using another player's name or ID tag.",
+      "type": "object",
+      "properties": {
+        "fromUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fromName": { "type": "string", "minLength": 2, "maxLength": 32 },
+        "fromTag": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "toUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "toName": { "type": "string", "minLength": 2, "maxLength": 32 },
+        "toTag": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "status": { "type": "string", "enum": ["pending", "accepted", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "fromUid",
+        "fromName",
+        "fromTag",
+        "toUid",
+        "toName",
+        "toTag",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "FriendLink": {
+      "title": "FriendLink",
+      "description": "Accepted friendship edge stored under a user's friends subcollection.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "friendUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "friendName": { "type": "string", "minLength": 2, "maxLength": 32 },
+        "friendTag": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "friendUid", "friendName", "friendTag", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserPrivateProfile" },
+      "description": "Owner-only private profile with email, points, gems, unlocked weapons, and earned skins."
+    },
+    "/players/{userId}": {
+      "schema": { "$ref": "#/entities/PublicPlayerProfile" },
+      "description": "Non-PII public player directory searchable by name or ID tag."
+    },
+    "/friendRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/FriendRequest" },
+      "description": "Pending and resolved friend invitations between players."
+    },
+    "/users/{userId}/friends/{friendUid}": {
+      "schema": { "$ref": "#/entities/FriendLink" },
+      "description": "Accepted friends list scoped to each user."
+    }
+  }
+}

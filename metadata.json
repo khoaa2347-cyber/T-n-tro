@@ -1,0 +1,6 @@
+{
+  "name": "Tàn Tro Thánh Điện — Souls-Like 3D Combat",
+  "description": "Tựa game hành động nhập vai 3D góc nhìn thứ 3 phong cách Souls-like với hệ thống né tránh i-frame, đỡ đòn phản công (Parry), quản lý thể lực và đấu Boss đầy thử thách, tối ưu cho cả PC và Mobile màn hình ngang.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

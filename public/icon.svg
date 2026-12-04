@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <radialGradient id="bgGlow" cx="50%" cy="46%" r="55%">
+      <stop offset="0%" stop-color="#3b1d14" />
+      <stop offset="55%" stop-color="#1a1217" />
+      <stop offset="100%" stop-color="#0d0b0e" />
+    </radialGradient>
+    <linearGradient id="goldBlade" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ffe5a3" />
+      <stop offset="50%" stop-color="#d49642" />
+      <stop offset="100%" stop-color="#8c5b22" />
+    </linearGradient>
+    <radialGradient id="emberCore" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#fff0c4" />
+      <stop offset="45%" stop-color="#ff6a24" />
+      <stop offset="100%" stop-color="#b52618" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+
+  <!-- Full-bleed dark obsidian backdrop -->
+  <rect width="512" height="512" fill="url(#bgGlow)" />
+
+  <!-- Subtle outer rune ring within maskable safe zone -->
+  <circle cx="256" cy="256" r="176" fill="none" stroke="#8f6c3d" stroke-width="4" stroke-dasharray="12 8" opacity="0.55" />
+  <circle cx="256" cy="256" r="158" fill="none" stroke="#c99346" stroke-width="2" opacity="0.35" />
+
+  <!-- Gothic Sword-Shield Crest (fits comfortably inside central 80% safe zone) -->
+  <polygon
+    points="256,92 332,196 256,420 180,196"
+    fill="#191318"
+    stroke="url(#goldBlade)"
+    stroke-width="10"
+    stroke-linejoin="round"
+  />
+  <polygon
+    points="256,122 308,198 256,382 204,198"
+    fill="#24181b"
+    stroke="#8c6230"
+    stroke-width="3"
+  />
+
+  <!-- Vertical Sword Spine & Crossguard -->
+  <line x1="256" y1="106" x2="256" y2="394" stroke="#f5cf87" stroke-width="10" stroke-linecap="round" />
+  <line x1="162" y1="204" x2="350" y2="204" stroke="url(#goldBlade)" stroke-width="14" stroke-linecap="round" />
+  <circle cx="162" cy="204" r="9" fill="#d49642" />
+  <circle cx="350" cy="204" r="9" fill="#d49642" />
+
+  <!-- Glowing Ember Core -->
+  <circle cx="256" cy="204" r="46" fill="url(#emberCore)" />
+  <circle cx="256" cy="204" r="20" fill="#ff6a24" stroke="#ffe5ad" stroke-width="5" />
+
+  <!-- Lower Arc Accent -->
+  <path
+    d="M144 304 Q256 364 368 304"
+    fill="none"
+    stroke="#c99346"
+    stroke-width="6"
+    stroke-dasharray="14 8"
+    stroke-linecap="round"
+    opacity="0.85"
+  />
+</svg>
