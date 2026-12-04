@@ -1,6 +1,6 @@
 export type GameScreenState = 'title' | 'playing' | 'paused' | 'gameover';
 
-export type PlayerWeaponId = 'sword' | 'dual_blades' | 'greathammer' | 'bow' | 'dagger';
+export type PlayerWeaponId = 'sword' | 'dual_blades' | 'greathammer' | 'bow' | 'dagger' | 'spear';
 
 export type WeaponSkinId =
   | 'gold_sword'
@@ -193,6 +193,7 @@ export interface EnemyState {
   stealthCooldown: number;
   stealthAmbushPending: boolean;
   evasionChance: number;
+  slowTimer: number;
 }
 
 export interface CombatTextEvent {

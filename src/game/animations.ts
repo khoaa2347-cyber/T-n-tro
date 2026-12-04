@@ -54,6 +54,11 @@ export interface JointPose {
   slashRotY: number;
   slashRotZ: number;
   slashScale: number;
+  slash2Visible: boolean;
+  slash2Opacity: number;
+  slash2RotY: number;
+  slash2RotZ: number;
+  slash2Scale: number;
   blendRate: number;
   snapSpin: boolean;
 }
@@ -106,6 +111,11 @@ export function createDefaultPose(): JointPose {
     slashRotY: 0,
     slashRotZ: 0,
     slashScale: 1,
+    slash2Visible: false,
+    slash2Opacity: 0,
+    slash2RotY: 0,
+    slash2RotZ: 0,
+    slash2Scale: 1,
     blendRate: 16,
     snapSpin: false,
   };
@@ -158,6 +168,11 @@ function resetPose(p: JointPose): void {
   p.slashRotY = 0;
   p.slashRotZ = 0;
   p.slashScale = 1;
+  p.slash2Visible = false;
+  p.slash2Opacity = 0;
+  p.slash2RotY = 0;
+  p.slash2RotZ = 0;
+  p.slash2Scale = 1;
   p.blendRate = 16;
   p.snapSpin = false;
 }
@@ -415,6 +430,18 @@ export function computePlayerPose(
     out.weaponPitch = Math.PI * 0.62 + strideCos * 0.08 * moveAmp;
     out.lShoulderX = -0.38 - stride * 0.22 * moveAmp;
     out.lElbowX = -0.68;
+  } else if (weaponId === 'spear') {
+    out.chestYaw += 0.18 * (1 - moveAmp * 0.4);
+    out.headYaw -= 0.14 * (1 - moveAmp * 0.4);
+    out.rShoulderX = -0.34 + stride * 0.16 * moveAmp;
+    out.rShoulderZ = -0.20;
+    out.rElbowX = -0.68;
+    out.weaponPitch = Math.PI * 0.42 + strideCos * 0.06 * moveAmp;
+    out.weaponYaw = 0.16;
+    out.lShoulderX = -0.58 - stride * 0.16 * moveAmp;
+    out.lShoulderY = -0.36;
+    out.lShoulderZ = 0.28;
+    out.lElbowX = -0.78;
   } else if (weaponId === 'bow') {
     out.chestYaw += 0.22 * (1 - moveAmp * 0.5);
     out.headYaw -= 0.18 * (1 - moveAmp * 0.5);
@@ -657,6 +684,26 @@ export function computePlayerPose(
       out.rShoulderZ = -0.14 - 0.22 * thrust;
       out.rElbowX = -1.08 - 0.28 * thrust;
       out.weaponPitch = 1.72;
+    } else if (weaponId === 'spear') {
+      // Two-handed forceful diagonal spear-shaft deflect parry
+      out.chestPitch = 0.10 - 0.10 * thrust;
+      out.chestYaw = 0.28 - 0.62 * thrust;
+      out.headYaw = -out.chestYaw * 0.8;
+      out.rShoulderX = -0.68 - 0.34 * thrust;
+      out.rShoulderY = 0.22 - 0.38 * thrust;
+      out.rShoulderZ = -0.08 - 0.18 * thrust;
+      out.rElbowX = -1.04 + 0.42 * thrust;
+      out.weaponPitch = 1.98 - 0.34 * thrust;
+      out.weaponYaw = 0.12;
+      out.weaponRoll = -0.44 + 0.32 * thrust;
+      out.lShoulderX = -1.08 + 0.16 * thrust;
+      out.lShoulderY = -0.48 + 0.36 * thrust;
+      out.lShoulderZ = 0.12 + 0.26 * thrust;
+      out.lElbowX = -0.82 + 0.32 * thrust;
+      out.slashVisible = thrust > 0.25;
+      out.slashOpacity = thrust * 0.42;
+      out.slashRotZ = 0.42;
+      out.slashScale = 0.92;
     } else {
       // Sword + Shield forward flick parry
       out.chestPitch = 0.04 + 0.14 * thrust;
@@ -777,6 +824,24 @@ export function computePlayerPose(
       out.lElbowX = -1.12;
       out.lElbowY = 0;
       out.lWristX = -0.18;
+    } else if (weaponId === 'spear') {
+      // Two-handed diagonal pike/spear brace guard across torso
+      out.lHipX = moving ? out.lHipX : -0.44;
+      out.lKneeX = moving ? out.lKneeX : 0.76;
+      out.chestPitch = (moving ? out.chestPitch : 0.08) + 0.04;
+      out.chestYaw = 0.28;
+      out.headYaw = -0.24;
+      out.rShoulderX = -0.68 + stride * 0.05 * moveAmp;
+      out.rShoulderY = 0.22;
+      out.rShoulderZ = -0.08;
+      out.rElbowX = -1.04;
+      out.weaponPitch = 1.98;
+      out.weaponYaw = 0.12;
+      out.weaponRoll = -0.44;
+      out.lShoulderX = -1.08 - stride * 0.05 * moveAmp;
+      out.lShoulderY = -0.48;
+      out.lShoulderZ = 0.12;
+      out.lElbowX = -0.82;
     } else if (weaponId === 'bow') {
       // Upright slightly tilted reinforced bow-stave ward held squarely in front of chest
       out.chestPitch = (moving ? out.chestPitch : 0.04) + 0.04;
@@ -944,7 +1009,224 @@ export function computePlayerPose(
 
     out.blendRate = isActive ? 38 : 26;
 
-    if (player.action === 'light_1') {
+    if (weaponId === 'spear' && player.action !== 'jump_slam') {
+      // Spear moveset: alternating forward thrusts (light_1/3/5), wide sweeps (light_2/4/6), Phase-1 heavy thrust & Phase-2 airborne spin-plunge
+      if (player.action === 'light_1' || player.action === 'light_3' || player.action === 'light_5') {
+        const thrustScale = player.action === 'light_3' ? 1.15 : player.action === 'light_5' ? 1.08 : 1.0;
+        if (isWindup) {
+          out.chestYaw = -0.52 * w;
+          out.chestPitch = 0.16 * w;
+          out.rShoulderX = THREE.MathUtils.lerp(-0.34, 0.48, w);
+          out.rShoulderZ = -0.18;
+          out.rElbowX = THREE.MathUtils.lerp(-0.68, -1.52, w);
+          out.weaponPitch = Math.PI * 0.52;
+          out.lShoulderX = -0.92;
+          out.lShoulderY = -0.42;
+          out.lShoulderZ = 0.24;
+          out.lElbowX = -1.05;
+          out.lHipX = -0.48 * w;
+          out.lKneeX = 0.86 * w;
+          out.rHipX = 0.36 * w;
+          out.rKneeX = 0.42 * w;
+        } else if (isActive) {
+          out.chestYaw = THREE.MathUtils.lerp(-0.52, 0.28, a);
+          out.chestPitch = THREE.MathUtils.lerp(0.16, 0.42, a);
+          out.rShoulderX = THREE.MathUtils.lerp(0.48, -1.56, a);
+          out.rShoulderZ = -0.04;
+          out.rElbowX = THREE.MathUtils.lerp(-1.52, -0.04, a);
+          out.weaponPitch = Math.PI * 0.56;
+          out.lShoulderX = THREE.MathUtils.lerp(-0.92, -1.24, a);
+          out.lShoulderY = -0.18;
+          out.lShoulderZ = -0.08;
+          out.lElbowX = -0.35;
+          out.lHipX = -0.84;
+          out.lKneeX = 1.14;
+          out.rHipX = 0.72;
+          out.rKneeX = 0.16;
+          out.slashVisible = true;
+          out.slashOpacity = Math.sin(a * Math.PI) * 0.84;
+          out.slashRotY = 0;
+          out.slashRotZ = Math.PI / 2;
+          out.slashScale = 0.94 * thrustScale;
+        } else {
+          out.chestYaw = THREE.MathUtils.lerp(0.28, 0, rec);
+          out.chestPitch = THREE.MathUtils.lerp(0.42, 0.06, rec);
+          out.rShoulderX = THREE.MathUtils.lerp(-1.56, -0.34, rec);
+          out.rElbowX = THREE.MathUtils.lerp(-0.04, -0.68, rec);
+          out.weaponPitch = THREE.MathUtils.lerp(Math.PI * 0.56, Math.PI * 0.42, rec);
+          out.lShoulderX = THREE.MathUtils.lerp(-1.24, -0.58, rec);
+          out.lElbowX = THREE.MathUtils.lerp(-0.35, -0.78, rec);
+        }
+      } else if (player.action === 'light_2' || player.action === 'light_4') {
+        const rev = player.action === 'light_4';
+        const dir = rev ? -1 : 1;
+        if (isWindup) {
+          out.chestYaw = 0.78 * dir * w;
+          out.chestPitch = 0.22 * w;
+          out.rShoulderX = -0.78;
+          out.rShoulderZ = 0.96 * dir * w;
+          out.rElbowX = -0.82;
+          out.weaponPitch = Math.PI * 0.48;
+          out.weaponRoll = 0.42 * dir;
+          out.lShoulderX = -0.95;
+          out.lShoulderZ = 0.65 * dir * w;
+          out.lElbowX = -0.65;
+          out.lHipX = -0.45 * w;
+          out.lKneeX = 0.78 * w;
+        } else if (isActive) {
+          out.chestYaw = THREE.MathUtils.lerp(0.78 * dir, -0.96 * dir, a);
+          out.chestPitch = 0.28;
+          out.rShoulderX = THREE.MathUtils.lerp(-0.78, -1.24, a);
+          out.rShoulderZ = THREE.MathUtils.lerp(0.96 * dir, -1.04 * dir, a);
+          out.rElbowX = -0.16;
+          out.weaponPitch = Math.PI * 0.50;
+          out.weaponRoll = THREE.MathUtils.lerp(0.42 * dir, -0.56 * dir, a);
+          out.lShoulderX = THREE.MathUtils.lerp(-0.95, -0.72, a);
+          out.lShoulderZ = THREE.MathUtils.lerp(0.65 * dir, -0.74 * dir, a);
+          out.lElbowX = -0.28;
+          out.lHipX = -0.66;
+          out.lKneeX = 0.98;
+          out.rHipX = 0.54;
+          out.rKneeX = 0.22;
+          out.slashVisible = true;
+          out.slashOpacity = Math.sin(a * Math.PI) * 0.90;
+          out.slashRotY = THREE.MathUtils.lerp(0.95 * dir, -0.90 * dir, a);
+          out.slashRotZ = 0.22 * dir;
+          out.slashScale = 1.18;
+        } else {
+          out.chestYaw = THREE.MathUtils.lerp(-0.96 * dir, 0, rec);
+          out.chestPitch = THREE.MathUtils.lerp(0.28, 0.06, rec);
+          out.rShoulderX = THREE.MathUtils.lerp(-1.24, -0.34, rec);
+          out.rShoulderZ = THREE.MathUtils.lerp(-1.04 * dir, -0.20, rec);
+          out.lShoulderX = THREE.MathUtils.lerp(-0.72, -0.58, rec);
+        }
+      } else if (player.action === 'light_6') {
+        // 360° wide polearm sweep finisher
+        if (isWindup) {
+          out.chestYaw = -0.88 * w;
+          out.chestPitch = 0.20 * w;
+          out.rShoulderX = -1.16 * w;
+          out.rShoulderZ = -0.92 * w;
+          out.lShoulderX = -0.92 * w;
+          out.lShoulderZ = 0.65 * w;
+          out.lHipX = -0.48 * w;
+          out.lKneeX = 0.85 * w;
+        } else if (isActive) {
+          out.pelvisYaw = a * Math.PI * 2;
+          out.snapSpin = true;
+          out.chestYaw = 0.34;
+          out.chestPitch = 0.26;
+          out.rShoulderX = -1.36;
+          out.rShoulderZ = -0.92;
+          out.rElbowX = -0.14;
+          out.weaponPitch = Math.PI * 0.50;
+          out.lShoulderX = -0.98;
+          out.lShoulderZ = 0.72;
+          out.lElbowX = -0.45;
+          out.lHipX = -0.52;
+          out.lKneeX = 0.88;
+          out.rHipX = 0.36;
+          out.rKneeX = 0.44;
+          out.slashVisible = true;
+          out.slashOpacity = Math.sin(a * Math.PI) * 0.94;
+          out.slashRotY = a * Math.PI * 2;
+          out.slashRotZ = 0.06;
+          out.slashScale = 1.24;
+        } else {
+          out.chestYaw = THREE.MathUtils.lerp(0.34, 0, rec);
+          out.rShoulderX = THREE.MathUtils.lerp(-1.36, -0.34, rec);
+          out.rShoulderZ = THREE.MathUtils.lerp(-0.92, -0.20, rec);
+        }
+      } else if (player.action === 'heavy') {
+        // Spear Heavy Phase 1: Explosive coiled forward pierce thrust (triggers 0.5s stun + knockback on hit)
+        if (isWindup) {
+          out.pelvisYOffset = -0.12 * w;
+          out.chestYaw = -0.64 * w;
+          out.chestPitch = 0.24 * w;
+          out.rShoulderX = THREE.MathUtils.lerp(-0.34, 0.58, w);
+          out.rShoulderZ = -0.24;
+          out.rElbowX = THREE.MathUtils.lerp(-0.68, -1.62, w);
+          out.weaponPitch = Math.PI * 0.52;
+          out.lShoulderX = -1.04;
+          out.lShoulderY = -0.36;
+          out.lElbowX = -1.16;
+          out.lHipX = -0.56 * w;
+          out.lKneeX = 0.96 * w;
+          out.rHipX = 0.44 * w;
+          out.rKneeX = 0.46 * w;
+        } else if (isActive) {
+          out.pelvisYOffset = -0.10;
+          out.chestYaw = THREE.MathUtils.lerp(-0.64, 0.36, a);
+          out.chestPitch = THREE.MathUtils.lerp(0.24, 0.48, a);
+          out.rShoulderX = THREE.MathUtils.lerp(0.58, -1.64, a);
+          out.rShoulderZ = -0.02;
+          out.rElbowX = THREE.MathUtils.lerp(-1.62, -0.02, a);
+          out.weaponPitch = Math.PI * 0.56;
+          out.lShoulderX = THREE.MathUtils.lerp(-1.04, -1.38, a);
+          out.lShoulderY = -0.14;
+          out.lElbowX = -0.22;
+          out.lHipX = -0.92;
+          out.lKneeX = 1.22;
+          out.rHipX = 0.82;
+          out.rKneeX = 0.14;
+          out.slashVisible = true;
+          out.slashOpacity = Math.sin(a * Math.PI) * 0.94;
+          out.slashRotY = 0;
+          out.slashRotZ = Math.PI / 2;
+          out.slashScale = 1.22;
+        } else {
+          out.chestYaw = THREE.MathUtils.lerp(0.36, 0, rec);
+          out.chestPitch = THREE.MathUtils.lerp(0.48, 0.06, rec);
+          out.rShoulderX = THREE.MathUtils.lerp(-1.64, -0.34, rec);
+          out.rElbowX = THREE.MathUtils.lerp(-0.02, -0.68, rec);
+        }
+      } else {
+        // Spear Heavy Phase 2 (heavy_2): Leap high into the air, spin 360°, and slam spear downward to ground/head (Slows 3s)
+        if (isWindup) {
+          const jumpArc = Math.sin(Math.min(1, w * 1.15) * Math.PI * 0.65);
+          out.pelvisYOffset = 1.38 * jumpArc;
+          out.pelvisYaw = w * Math.PI * 2;
+          out.snapSpin = true;
+          out.chestPitch = THREE.MathUtils.lerp(0.18, -0.36, w);
+          out.rShoulderX = THREE.MathUtils.lerp(-0.6, -2.75, w);
+          out.rShoulderZ = 0.12 * w;
+          out.rElbowX = -0.45;
+          out.lShoulderX = THREE.MathUtils.lerp(-0.6, -2.35, w);
+          out.lShoulderZ = -0.14 * w;
+          out.lElbowX = -0.52;
+          out.weaponPitch = Math.PI * 0.72;
+          out.lHipX = -0.78 * jumpArc;
+          out.lKneeX = 1.28 * jumpArc;
+          out.rHipX = -0.32 * jumpArc;
+          out.rKneeX = 0.88 * jumpArc;
+        } else if (isActive) {
+          out.pelvisYOffset = THREE.MathUtils.lerp(0.88, -0.14, a);
+          out.chestPitch = THREE.MathUtils.lerp(-0.36, 0.72, a);
+          out.rShoulderX = THREE.MathUtils.lerp(-2.75, 0.42, a);
+          out.rShoulderZ = 0.08;
+          out.rElbowX = THREE.MathUtils.lerp(-0.45, -0.06, a);
+          out.lShoulderX = THREE.MathUtils.lerp(-2.35, 0.28, a);
+          out.lShoulderZ = -0.08;
+          out.lElbowX = -0.25;
+          out.weaponPitch = THREE.MathUtils.lerp(Math.PI * 0.72, Math.PI * 0.90, a);
+          out.lHipX = -0.84;
+          out.lKneeX = 1.32;
+          out.rHipX = 0.48;
+          out.rKneeX = 0.74;
+          out.slashVisible = true;
+          out.slashOpacity = Math.sin(a * Math.PI) * 0.98;
+          out.slashRotY = 0;
+          out.slashRotZ = Math.PI / 2;
+          out.slashScale = 1.42;
+        } else {
+          out.pelvisYOffset = THREE.MathUtils.lerp(-0.14, 0, rec);
+          out.chestPitch = THREE.MathUtils.lerp(0.72, 0.06, rec);
+          out.rShoulderX = THREE.MathUtils.lerp(0.42, -0.34, rec);
+          out.lShoulderX = THREE.MathUtils.lerp(0.28, -0.58, rec);
+          out.weaponPitch = THREE.MathUtils.lerp(Math.PI * 0.90, Math.PI * 0.42, rec);
+        }
+      }
+    } else if (player.action === 'light_1') {
       // 1. Diagonal Forehand Slash (Right-to-Left downward cross cleave)
       if (isWindup) {
         out.chestYaw = -0.68 * w;
@@ -1253,53 +1535,237 @@ export function computePlayerPose(
         out.rHipX = THREE.MathUtils.lerp(0.42, 0.12, rec);
         out.rKneeX = THREE.MathUtils.lerp(0.72, 0.22, rec);
       }
-    } else {
-      // 8. Heavy Attack: Leaping Overhead Greatsword-style Ground Smash
-      if (isWindup) {
-        const leap = Math.sin(Math.max(0, (w - 0.35) / 0.65) * Math.PI * 0.65);
-        out.pelvisYOffset = 0.28 * leap;
-        out.chestPitch = -0.34 * w;
-        out.rShoulderX = THREE.MathUtils.lerp(-0.22, -2.65, w);
-        out.rShoulderZ = 0.15 * w;
-        out.rElbowX = THREE.MathUtils.lerp(-0.52, -0.65, w);
-        out.lShoulderX = THREE.MathUtils.lerp(-0.32, -2.05, w);
-        out.lShoulderZ = -0.18 * w;
-        out.lElbowX = -0.85;
-        out.lHipX = -0.55 * w;
-        out.lKneeX = 1.05 * w;
-        out.rHipX = -0.35 * w;
-        out.rKneeX = 0.85 * w;
-      } else if (isActive) {
-        out.pelvisYOffset = THREE.MathUtils.lerp(0.24, -0.05, a);
-        out.chestPitch = THREE.MathUtils.lerp(-0.34, 0.56, a);
-        out.rShoulderX = THREE.MathUtils.lerp(-2.65, 0.45, a);
-        out.rShoulderZ = 0.15;
-        out.rElbowX = THREE.MathUtils.lerp(-0.65, -0.12, a);
-        out.lShoulderX = THREE.MathUtils.lerp(-2.05, 0.25, a);
-        out.lElbowX = -0.75;
-        out.lHipX = -0.78;
-        out.lKneeX = 1.25;
-        out.rHipX = 0.45;
-        out.rKneeX = 0.65;
-        out.slashVisible = true;
-        out.slashOpacity = Math.sin(a * Math.PI) * 0.95;
-        out.slashRotY = 0;
-        out.slashRotZ = Math.PI / 2;
-        out.slashScale = 1.22;
+    } else if (player.action === 'heavy') {
+      if (weaponId === 'sword') {
+        // Kiếm Heavy: Quay người 360° chém ngang về phía trước, người hơi bị khuỵa xuống
+        if (isWindup) {
+          out.pelvisYOffset = -0.18 * w;
+          out.chestYaw = -0.95 * w;
+          out.chestPitch = 0.24 * w;
+          out.rShoulderX = THREE.MathUtils.lerp(-0.22, -0.88, w);
+          out.rShoulderZ = THREE.MathUtils.lerp(-0.18, -1.14, w);
+          out.rElbowX = THREE.MathUtils.lerp(-0.52, -0.84, w);
+          out.weaponRoll = 0.35 * w;
+          out.lShoulderX = -0.62 * w;
+          out.lShoulderZ = 0.58 * w;
+          out.lHipX = -0.52 * w;
+          out.lKneeX = 0.92 * w;
+          out.rHipX = -0.44 * w;
+          out.rKneeX = 0.86 * w;
+        } else if (isActive) {
+          out.pelvisYOffset = -0.16;
+          out.pelvisYaw = a * Math.PI * 2;
+          out.snapSpin = true;
+          out.chestYaw = 0.42;
+          out.chestPitch = 0.26;
+          out.rShoulderX = -1.24;
+          out.rShoulderZ = -0.98;
+          out.rElbowX = -0.12;
+          out.weaponRoll = Math.PI * 0.44;
+          out.lShoulderX = -0.78;
+          out.lShoulderZ = 0.85;
+          out.lElbowX = -0.75;
+          out.lHipX = -0.54;
+          out.lKneeX = 0.96;
+          out.rHipX = -0.42;
+          out.rKneeX = 0.88;
+          out.slashVisible = true;
+          out.slashOpacity = Math.sin(a * Math.PI) * 0.96;
+          out.slashRotY = a * Math.PI * 2;
+          out.slashRotZ = 0.04;
+          out.slashScale = 1.32;
+        } else {
+          out.pelvisYOffset = THREE.MathUtils.lerp(-0.16, 0, rec);
+          out.chestYaw = THREE.MathUtils.lerp(0.42, 0, rec);
+          out.chestPitch = THREE.MathUtils.lerp(0.26, 0.06, rec);
+          out.rShoulderX = THREE.MathUtils.lerp(-1.24, -0.22, rec);
+          out.rShoulderZ = THREE.MathUtils.lerp(-0.98, -0.18, rec);
+          out.lHipX = THREE.MathUtils.lerp(-0.54, -0.12, rec);
+          out.lKneeX = THREE.MathUtils.lerp(0.96, 0.22, rec);
+          out.rHipX = THREE.MathUtils.lerp(-0.42, 0.12, rec);
+          out.rKneeX = THREE.MathUtils.lerp(0.88, 0.22, rec);
+        }
+      } else if (weaponId === 'dual_blades') {
+        // Song Đao Heavy: Lao tới và chém hình dấu X lớn bằng cả hai thanh
+        if (isWindup) {
+          out.pelvisYOffset = -0.12 * w;
+          out.chestPitch = 0.34 * w;
+          out.rShoulderX = THREE.MathUtils.lerp(-0.22, -1.68, w);
+          out.rShoulderZ = THREE.MathUtils.lerp(-0.30, -0.98, w);
+          out.rElbowX = -0.52;
+          out.lShoulderX = THREE.MathUtils.lerp(-0.24, -1.68, w);
+          out.lShoulderZ = THREE.MathUtils.lerp(0.30, 0.98, w);
+          out.lElbowX = -0.52;
+          out.lHipX = -0.48 * w;
+          out.lKneeX = 0.86 * w;
+          out.rHipX = 0.36 * w;
+          out.rKneeX = 0.42 * w;
+        } else if (isActive) {
+          out.pelvisYOffset = -0.08;
+          out.chestPitch = 0.44;
+          out.rShoulderX = THREE.MathUtils.lerp(-1.68, -0.34, a);
+          out.rShoulderZ = THREE.MathUtils.lerp(-0.98, 1.06, a);
+          out.rElbowX = -0.10;
+          out.weaponRoll = THREE.MathUtils.lerp(-0.35, 0.55, a);
+          out.lShoulderX = THREE.MathUtils.lerp(-1.68, -0.34, a);
+          out.lShoulderZ = THREE.MathUtils.lerp(0.98, -1.06, a);
+          out.lElbowX = -0.10;
+          out.lWristZ = THREE.MathUtils.lerp(0.35, -0.55, a);
+          out.lHipX = -0.78;
+          out.lKneeX = 1.18;
+          out.rHipX = 0.68;
+          out.rKneeX = 0.16;
+          out.slashVisible = true;
+          out.slashOpacity = Math.sin(a * Math.PI) * 0.98;
+          out.slashRotY = THREE.MathUtils.lerp(-0.65, 0.45, a);
+          out.slashRotZ = -0.72;
+          out.slashScale = 1.48;
+          out.slash2Visible = true;
+          out.slash2Opacity = Math.sin(a * Math.PI) * 0.98;
+          out.slash2RotY = THREE.MathUtils.lerp(0.65, -0.45, a);
+          out.slash2RotZ = 0.72;
+          out.slash2Scale = 1.48;
+        } else {
+          out.pelvisYOffset = THREE.MathUtils.lerp(-0.08, 0, rec);
+          out.chestPitch = THREE.MathUtils.lerp(0.44, 0.06, rec);
+          out.rShoulderX = THREE.MathUtils.lerp(-0.34, -0.22, rec);
+          out.rShoulderZ = THREE.MathUtils.lerp(1.06, -0.30, rec);
+          out.lShoulderX = THREE.MathUtils.lerp(-0.34, -0.24, rec);
+          out.lShoulderZ = THREE.MathUtils.lerp(-1.06, 0.30, rec);
+        }
+      } else if (weaponId === 'greathammer') {
+        // Búa Trảm Heavy: Đập xuống nhưng animation riêng biệt nặng nề và có lực hơn hẳn
+        if (isWindup) {
+          out.pelvisYOffset = -0.10 * w;
+          out.chestPitch = THREE.MathUtils.lerp(0.06, -0.44, w);
+          out.chestYaw = -0.24 * w;
+          out.rShoulderX = THREE.MathUtils.lerp(-0.48, -2.96, w);
+          out.rShoulderZ = -0.18 * w;
+          out.rElbowX = THREE.MathUtils.lerp(-0.82, -0.72, w);
+          out.lShoulderX = THREE.MathUtils.lerp(-0.38, -2.36, w);
+          out.lShoulderZ = -0.42 * w;
+          out.lElbowX = THREE.MathUtils.lerp(-0.68, -0.94, w);
+          out.weaponPitch = THREE.MathUtils.lerp(Math.PI * 0.62, Math.PI * 0.42, w);
+          out.lHipX = -0.52 * w;
+          out.lKneeX = 0.96 * w;
+          out.rHipX = 0.34 * w;
+          out.rKneeX = 0.62 * w;
+        } else if (isActive) {
+          out.pelvisYOffset = -0.14;
+          out.chestPitch = THREE.MathUtils.lerp(-0.44, 0.78, a);
+          out.chestYaw = THREE.MathUtils.lerp(-0.24, 0.12, a);
+          out.rShoulderX = THREE.MathUtils.lerp(-2.96, 0.68, a);
+          out.rShoulderZ = 0.08;
+          out.rElbowX = THREE.MathUtils.lerp(-0.72, -0.06, a);
+          out.lShoulderX = THREE.MathUtils.lerp(-2.36, 0.56, a);
+          out.lShoulderZ = -0.18;
+          out.lElbowX = THREE.MathUtils.lerp(-0.94, -0.18, a);
+          out.weaponPitch = THREE.MathUtils.lerp(Math.PI * 0.42, Math.PI * 0.74, a);
+          out.lHipX = -0.84;
+          out.lKneeX = 1.32;
+          out.rHipX = 0.54;
+          out.rKneeX = 0.92;
+          out.slashVisible = true;
+          out.slashOpacity = Math.sin(a * Math.PI) * 0.98;
+          out.slashRotY = 0;
+          out.slashRotZ = Math.PI / 2;
+          out.slashScale = 1.44;
+        } else {
+          out.pelvisYOffset = THREE.MathUtils.lerp(-0.14, 0, rec);
+          out.chestPitch = THREE.MathUtils.lerp(0.78, 0.06, rec);
+          out.rShoulderX = THREE.MathUtils.lerp(0.68, -0.48, rec);
+          out.lShoulderX = THREE.MathUtils.lerp(0.56, -0.38, rec);
+          out.weaponPitch = THREE.MathUtils.lerp(Math.PI * 0.74, Math.PI * 0.62, rec);
+        }
+      } else if (weaponId === 'dagger') {
+        // Dao Găm Heavy: Chém lướt qua kẻ địch cực nhanh ở tư thế thấp
+        if (isWindup) {
+          out.pelvisYOffset = -0.22 * w;
+          out.chestPitch = 0.52 * w;
+          out.chestYaw = -0.68 * w;
+          out.rShoulderX = THREE.MathUtils.lerp(-0.34, 0.56, w);
+          out.rShoulderZ = -0.84 * w;
+          out.rElbowX = -0.92;
+          out.lShoulderX = 0.48 * w;
+          out.lShoulderZ = 0.52 * w;
+          out.lHipX = -0.64 * w;
+          out.lKneeX = 1.12 * w;
+          out.rHipX = 0.48 * w;
+          out.rKneeX = 0.46 * w;
+        } else if (isActive) {
+          out.pelvisYOffset = -0.18;
+          out.chestPitch = 0.58;
+          out.chestYaw = THREE.MathUtils.lerp(-0.68, 0.88, a);
+          out.rShoulderX = THREE.MathUtils.lerp(0.56, -0.78, a);
+          out.rShoulderZ = THREE.MathUtils.lerp(-0.84, 1.06, a);
+          out.rElbowX = -0.14;
+          out.weaponRoll = THREE.MathUtils.lerp(-0.45, 0.55, a);
+          out.lShoulderX = 0.68;
+          out.lShoulderZ = 0.62;
+          out.lHipX = -0.88;
+          out.lKneeX = 1.26;
+          out.rHipX = 0.78;
+          out.rKneeX = 0.14;
+          out.slashVisible = true;
+          out.slashOpacity = Math.sin(a * Math.PI) * 0.94;
+          out.slashRotY = THREE.MathUtils.lerp(-0.85, 0.85, a);
+          out.slashRotZ = -0.32;
+          out.slashScale = 1.12;
+        } else {
+          out.pelvisYOffset = THREE.MathUtils.lerp(-0.18, 0, rec);
+          out.chestPitch = THREE.MathUtils.lerp(0.58, 0.10, rec);
+          out.chestYaw = THREE.MathUtils.lerp(0.88, 0, rec);
+          out.rShoulderX = THREE.MathUtils.lerp(-0.78, -0.34, rec);
+          out.rShoulderZ = THREE.MathUtils.lerp(1.06, -0.26, rec);
+        }
       } else {
-        out.chestPitch = THREE.MathUtils.lerp(0.56, 0.06, rec);
-        out.rShoulderX = THREE.MathUtils.lerp(0.45, -0.22, rec);
-        out.rElbowX = THREE.MathUtils.lerp(-0.12, -0.52, rec);
-        out.lShoulderX = THREE.MathUtils.lerp(0.25, -0.32, rec);
-        out.lHipX = THREE.MathUtils.lerp(-0.78, -0.12, rec);
-        out.lKneeX = THREE.MathUtils.lerp(1.25, 0.22, rec);
-        out.rHipX = THREE.MathUtils.lerp(0.45, 0.12, rec);
-        out.rKneeX = THREE.MathUtils.lerp(0.65, 0.22, rec);
+        // Fallback Heavy Attack
+        if (isWindup) {
+          const leap = Math.sin(Math.max(0, (w - 0.35) / 0.65) * Math.PI * 0.65);
+          out.pelvisYOffset = 0.28 * leap;
+          out.chestPitch = -0.34 * w;
+          out.rShoulderX = THREE.MathUtils.lerp(-0.22, -2.65, w);
+          out.rShoulderZ = 0.15 * w;
+          out.rElbowX = THREE.MathUtils.lerp(-0.52, -0.65, w);
+          out.lShoulderX = THREE.MathUtils.lerp(-0.32, -2.05, w);
+          out.lShoulderZ = -0.18 * w;
+          out.lElbowX = -0.85;
+          out.lHipX = -0.55 * w;
+          out.lKneeX = 1.05 * w;
+          out.rHipX = -0.35 * w;
+          out.rKneeX = 0.85 * w;
+        } else if (isActive) {
+          out.pelvisYOffset = THREE.MathUtils.lerp(0.24, -0.05, a);
+          out.chestPitch = THREE.MathUtils.lerp(-0.34, 0.56, a);
+          out.rShoulderX = THREE.MathUtils.lerp(-2.65, 0.45, a);
+          out.rShoulderZ = 0.15;
+          out.rElbowX = THREE.MathUtils.lerp(-0.65, -0.12, a);
+          out.lShoulderX = THREE.MathUtils.lerp(-2.05, 0.25, a);
+          out.lElbowX = -0.75;
+          out.lHipX = -0.78;
+          out.lKneeX = 1.25;
+          out.rHipX = 0.45;
+          out.rKneeX = 0.65;
+          out.slashVisible = true;
+          out.slashOpacity = Math.sin(a * Math.PI) * 0.95;
+          out.slashRotY = 0;
+          out.slashRotZ = Math.PI / 2;
+          out.slashScale = 1.22;
+        } else {
+          out.chestPitch = THREE.MathUtils.lerp(0.56, 0.06, rec);
+          out.rShoulderX = THREE.MathUtils.lerp(0.45, -0.22, rec);
+          out.rElbowX = THREE.MathUtils.lerp(-0.12, -0.52, rec);
+          out.lShoulderX = THREE.MathUtils.lerp(0.25, -0.32, rec);
+          out.lHipX = THREE.MathUtils.lerp(-0.78, -0.12, rec);
+          out.lKneeX = THREE.MathUtils.lerp(1.25, 0.22, rec);
+          out.rHipX = THREE.MathUtils.lerp(0.45, 0.12, rec);
+          out.rKneeX = THREE.MathUtils.lerp(0.65, 0.22, rec);
+        }
       }
     }
 
-    // Dual Blades off-hand synergy: left blade joins combo arcs!
-    if (weaponId === 'dual_blades') {
+    // Dual Blades off-hand synergy: left blade joins light/jump combo arcs (heavy uses dedicated X-slash above)
+    if (weaponId === 'dual_blades' && player.action !== 'heavy') {
       if (isWindup) {
         out.lShoulderX = -1.15 * w;
         out.lShoulderZ = 0.85 * w;
@@ -1309,7 +1775,7 @@ export function computePlayerPose(
         out.lShoulderZ = THREE.MathUtils.lerp(0.85, -0.82, a);
         out.lElbowX = -0.18;
       }
-    } else if (weaponId === 'dagger') {
+    } else if (weaponId === 'dagger' && player.action !== 'heavy') {
       out.slashScale *= 0.65;
     }
   }
@@ -4179,5 +4645,18 @@ export function applyPoseToRig(
   } else {
     rig.slashTrailMesh.visible = false;
     rig.slashTrailMat.opacity = 0;
+  }
+
+  // Secondary Slash Trail Arc (used for Dual Blades X-slash heavy)
+  if (rig.secondarySlashTrailMesh && rig.secondarySlashTrailMat) {
+    if (pose.slash2Visible && pose.slash2Opacity > 0.02) {
+      rig.secondarySlashTrailMesh.visible = true;
+      rig.secondarySlashTrailMesh.rotation.set(Math.PI / 2, pose.slash2RotY, pose.slash2RotZ);
+      rig.secondarySlashTrailMesh.scale.setScalar(pose.slash2Scale);
+      rig.secondarySlashTrailMat.opacity = pose.slash2Opacity;
+    } else {
+      rig.secondarySlashTrailMesh.visible = false;
+      rig.secondarySlashTrailMat.opacity = 0;
+    }
   }
 }

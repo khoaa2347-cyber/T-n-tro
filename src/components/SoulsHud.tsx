@@ -231,7 +231,7 @@ export const SoulsHud: React.FC<SoulsHudProps> = ({
       {/* Top Perimeter Row */}
       <div className="relative flex items-start justify-between pl-[max(0.625rem,var(--app-safe-left))] pr-[max(0.625rem,var(--app-safe-right))] pt-[max(0.625rem,var(--app-safe-top))] pb-2.5 sm:pl-[max(1.25rem,var(--app-safe-left))] sm:pr-[max(1.25rem,var(--app-safe-right))] sm:pt-[max(1.25rem,var(--app-safe-top))] sm:pb-5 gap-2 sm:gap-3">
         {/* Top-Left Player Vitality, Stamina, Poise & Estus Flask Cluster */}
-        <div className="flex items-start gap-1.5 sm:gap-3 min-w-0">
+        <div className="flex items-start gap-1.5 sm:gap-3 flex-1 min-w-0">
           {/* Code-Authored Flask / Crest Icon */}
           <div className="relative flex flex-col items-center shrink-0">
             <div className="w-8 h-8 sm:w-12 sm:h-12 rounded-sm border border-[#8f6c3d] bg-[#161218]/90 flex items-center justify-center shadow-[0_4px_14px_rgba(0,0,0,0.8)]">
@@ -254,7 +254,7 @@ export const SoulsHud: React.FC<SoulsHudProps> = ({
           </div>
 
           {/* Vitality, Stamina & Poise Bars */}
-          <div className="flex flex-col gap-1 sm:gap-1.5 min-w-[112px] sm:min-w-[176px] md:min-w-[260px]">
+          <div className="flex flex-col gap-1 sm:gap-1.5 flex-1 min-w-0 max-w-[208px] sm:max-w-[240px] md:max-w-[290px]">
             {/* HP Bar */}
             <div>
               <div className="flex items-baseline justify-between text-[10px] sm:text-[11px] font-semibold tracking-wider uppercase text-[#dfd3be] hud-text-shadow mb-0.5">
@@ -265,11 +265,11 @@ export const SoulsHud: React.FC<SoulsHudProps> = ({
               </div>
               <div className="relative h-2.5 sm:h-3.5 w-full bg-[#120d10]/90 border border-[#6e5638]/80 overflow-hidden shadow-[0_2px_8px_rgba(0,0,0,0.85)]">
                 <div
-                  className="absolute inset-y-0 left-0 bg-[#d99536]"
+                  className="absolute inset-y-0 left-0 bg-[#d99536] transition-[width] duration-300 ease-out"
                   style={{ width: `${ghostHpPct}%` }}
                 />
                 <div
-                  className="absolute inset-y-0 left-0 bg-[#9c1c22]"
+                  className="absolute inset-y-0 left-0 bg-[#9c1c22] transition-[width] duration-150 ease-out"
                   style={{ width: `${hpPct}%` }}
                 />
                 <div className="absolute inset-x-0 top-0 h-[1px] bg-[#ff8f8f]/35" />
@@ -291,11 +291,11 @@ export const SoulsHud: React.FC<SoulsHudProps> = ({
                 }`}
               >
                 <div
-                  className="absolute inset-y-0 left-0 bg-[#b8ad6b]"
+                  className="absolute inset-y-0 left-0 bg-[#b8ad6b] transition-[width] duration-300 ease-out"
                   style={{ width: `${ghostStamPct}%` }}
                 />
                 <div
-                  className={`absolute inset-y-0 left-0 transition-colors ${
+                  className={`absolute inset-y-0 left-0 transition-[width,background-color] duration-150 ease-out ${
                     hud.staminaWarning ? 'bg-[#e33939]' : 'bg-[#4b8040]'
                   }`}
                   style={{ width: `${stamPct}%` }}
@@ -319,11 +319,11 @@ export const SoulsHud: React.FC<SoulsHudProps> = ({
               </div>
               <div className="relative h-1.5 sm:h-2 w-[76%] bg-[#120d10]/90 border border-[#6e5a38]/80 overflow-hidden shadow-[0_2px_8px_rgba(0,0,0,0.85)]">
                 <div
-                  className="absolute inset-y-0 left-0 bg-[#ffe3a3]"
+                  className="absolute inset-y-0 left-0 bg-[#ffe3a3] transition-[width] duration-300 ease-out"
                   style={{ width: `${ghostPoisePct}%` }}
                 />
                 <div
-                  className="absolute inset-y-0 left-0 transition-colors"
+                  className="absolute inset-y-0 left-0 transition-[width,background-color] duration-150 ease-out"
                   style={{
                     width: `${poisePct}%`,
                     backgroundColor: lowPoise ? '#e86f2c' : '#d49d3b',
@@ -333,7 +333,7 @@ export const SoulsHud: React.FC<SoulsHudProps> = ({
             </div>
 
             {/* Chapter, Stage & Souls Counter (or Solo 1vs1 Room Badge) */}
-            <div className="flex items-center gap-1.5 sm:gap-2.5 text-[10px] sm:text-xs text-[#c7b89c] hud-text-shadow mt-0.5 whitespace-nowrap">
+            <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10px] sm:text-xs text-[#c7b89c] hud-text-shadow mt-0.5">
               {hud.soloMatch?.active ? (
                 <>
                   <span className="tabular-nums font-semibold text-[#ffe099]">
@@ -368,7 +368,9 @@ export const SoulsHud: React.FC<SoulsHudProps> = ({
                       ? 'Búa Trảm'
                       : hud.equippedWeapon === 'bow'
                         ? 'Cung Săn'
-                        : 'Trường Kiếm'}
+                        : hud.equippedWeapon === 'spear'
+                          ? 'Trường Thương'
+                          : 'Trường Kiếm'}
               </span>
             </div>
 
@@ -410,7 +412,7 @@ export const SoulsHud: React.FC<SoulsHudProps> = ({
         <div
           data-testid="top-utility-cluster"
           style={{ transform: `scale(${topUtilityScale})` }}
-          className="flex items-center gap-1 sm:gap-2 pointer-events-auto shrink-0 origin-top-right"
+          className="flex flex-wrap sm:flex-nowrap items-center justify-end gap-1 sm:gap-2 max-w-[96px] sm:max-w-none pointer-events-auto shrink-0 origin-top-right"
         >
           <button
             type="button"
@@ -829,11 +831,11 @@ export const SoulsHud: React.FC<SoulsHudProps> = ({
           </div>
           <div className="relative h-3 sm:h-3.5 w-full bg-[#120b0e]/92 border border-[#8f6c3d] overflow-hidden shadow-[0_4px_16px_rgba(0,0,0,0.9)]">
             <div
-              className="absolute inset-y-0 left-0 bg-[#e09d38]"
+              className="absolute inset-y-0 left-0 bg-[#e09d38] transition-[width] duration-300 ease-out"
               style={{ width: `${bossGhostPct}%` }}
             />
             <div
-              className="absolute inset-y-0 left-0"
+              className="absolute inset-y-0 left-0 transition-[width,background-color] duration-150 ease-out"
               style={{
                 width: `${bossHpPct}%`,
                 backgroundColor: hud.activeBoss.phase === 2 ? '#c42716' : '#96191f',
@@ -903,7 +905,9 @@ export const SoulsHud: React.FC<SoulsHudProps> = ({
                 ? 'Cung'
                 : wId === 'greathammer'
                   ? 'Búa Trảm'
-                  : 'Kiếm';
+                  : wId === 'spear'
+                    ? 'Giáo'
+                    : 'Kiếm';
 
         if (touchEnabled) {
           return (

@@ -7,6 +7,7 @@ const VALID_WEAPONS: ReadonlySet<PlayerWeaponId> = new Set<PlayerWeaponId>([
   'greathammer',
   'bow',
   'dagger',
+  'spear',
 ]);
 
 export interface NormalizedFirestoreProfileFields {

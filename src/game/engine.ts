@@ -7,6 +7,8 @@ import {
   applyGrabThrowToPlayer,
   applyParryPoiseToEnemy,
   applyPlayerHitToEnemy,
+  applySpearHeavyPhase1Hit,
+  applySpearHeavySlowHit,
   applyStunToPlayer,
   ARENA_RADIUS,
   BOSS_CLASH_QTE_DURATION,
@@ -29,9 +31,11 @@ import {
   createQteState,
   ENEMY_ATTACK_SPECS,
   type EnemyDamageResult,
+  type EnemyProjectileElement,
   getEffectiveEnemyAttackDamage,
   getEffectivePlayerMoveSpeedMultiplier,
   getEffectiveWeaponAttackSpeedMult,
+  getEnemyTimeScale,
   getPlayerAttackSpec,
   getPlayerMoveSpeedMultiplier,
   isAttackerBehindPlayer,
@@ -45,11 +49,15 @@ import {
   QTE_SUCCESS_BOSS_STUN,
   QTE_SUCCESS_CLASH_STUN,
   recordDaggerDodgeSuccess,
+  resolveEnemyProjectileElement,
   resolveIncomingPlayerHit,
   shortestAngleLerp,
   shouldTriggerPhase2BossClash,
   SHURIKEN_SPEED,
+  SPEAR_HEAVY_SLOW_SEC,
+  SPEAR_HEAVY_STUN_SEC,
   STAMINA_WARNING_DURATION,
+  tickEnemySlow,
   tickEnemyStealth,
   tickQteState,
   triggerStaminaWarning,
@@ -149,10 +157,18 @@ interface ProjectileSlot {
   active: boolean;
   team: 'enemy' | 'player';
   kind: 'orb' | 'arrow' | 'heavy_arrow' | 'shuriken';
+  orbElement: EnemyProjectileElement;
   skinId: WeaponSkinId | null;
   chargeRatio: number;
   group: THREE.Group;
+  orbGroup: THREE.Group;
   orbMesh: THREE.Mesh;
+  orbShellMesh: THREE.Mesh;
+  orbShellMat: THREE.MeshBasicMaterial;
+  orbRing1: THREE.Mesh;
+  orbRing2: THREE.Mesh;
+  orbRingMat: THREE.MeshBasicMaterial;
+  orbShardsGroup: THREE.Group;
   arrowGroup: THREE.Group;
   shurikenGroup: THREE.Group;
   orbMat: THREE.MeshStandardMaterial;
@@ -313,6 +329,9 @@ export class SoulsEngine {
   private envBurnTimer = 0;
   private staminaWarningCount = 0;
   private wasGuardHeld = false;
+  private pendingDaggerHeavyStaminaRefund = 0;
+  private spearHeavyFollowupReady = false;
+  private spearHeavyFollowupTarget: { x: number; z: number } | null = null;
 
   private enemies: EnemyRuntime[] = [];
   private lockedEnemyId: string | null = null;
@@ -501,8 +520,11 @@ export class SoulsEngine {
     }
     this.scene.add(this.particleMesh);
 
-    // Pooled Projectiles (Orbs, Forest Arrows & Spinning Shurikens)
-    const projGeo = new THREE.SphereGeometry(0.28, 10, 8);
+    // Pooled Projectiles (Multi-part Elemental Orbs, Forest Arrows & Spinning Shurikens)
+    const projGeo = new THREE.SphereGeometry(0.24, 12, 10);
+    const orbShellGeo = new THREE.IcosahedronGeometry(0.36, 0);
+    const orbRingGeo = new THREE.TorusGeometry(0.45, 0.032, 6, 18);
+    const orbShardGeo = new THREE.OctahedronGeometry(0.085, 0);
     const arrowShaftGeo = new THREE.CylinderGeometry(0.024, 0.024, 0.92, 6);
     arrowShaftGeo.rotateX(Math.PI / 2);
     const arrowTipGeo = new THREE.ConeGeometry(0.068, 0.22, 6);
@@ -523,14 +545,43 @@ export class SoulsEngine {
     });
     for (let i = 0; i < 16; i++) {
       const group = new THREE.Group();
+      const orbGroup = new THREE.Group();
       const orbMat = new THREE.MeshStandardMaterial({
-        color: 0xff7722,
-        emissive: 0xff4500,
-        emissiveIntensity: 3.2,
-        roughness: 0.2,
+        color: 0xffdd75,
+        emissive: 0xff5500,
+        emissiveIntensity: 3.4,
+        roughness: 0.16,
       });
       const orbMesh = new THREE.Mesh(projGeo, orbMat);
-      group.add(orbMesh);
+      const orbShellMat = new THREE.MeshBasicMaterial({
+        color: 0xff4810,
+        transparent: true,
+        opacity: 0.42,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const orbShellMesh = new THREE.Mesh(orbShellGeo, orbShellMat);
+      const orbRingMat = new THREE.MeshBasicMaterial({
+        color: 0xffaa22,
+        transparent: true,
+        opacity: 0.68,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const orbRing1 = new THREE.Mesh(orbRingGeo, orbRingMat);
+      orbRing1.rotation.x = Math.PI * 0.35;
+      const orbRing2 = new THREE.Mesh(orbRingGeo, orbRingMat);
+      orbRing2.rotation.y = Math.PI * 0.45;
+      orbRing2.rotation.x = -Math.PI * 0.28;
+      const orbShardsGroup = new THREE.Group();
+      for (let s = 0; s < 3; s++) {
+        const ang = (s / 3) * Math.PI * 2;
+        const shard = new THREE.Mesh(orbShardGeo, orbRingMat);
+        shard.position.set(Math.cos(ang) * 0.48, (s - 1) * 0.12, Math.sin(ang) * 0.48);
+        orbShardsGroup.add(shard);
+      }
+      orbGroup.add(orbMesh, orbShellMesh, orbRing1, orbRing2, orbShardsGroup);
+      group.add(orbGroup);
 
       const arrowTipMat = new THREE.MeshStandardMaterial({
         color: 0xaaff44,
@@ -563,10 +614,18 @@ export class SoulsEngine {
         active: false,
         team: 'enemy',
         kind: 'orb',
+        orbElement: 'fire',
         skinId: null,
         chargeRatio: 0,
         group,
+        orbGroup,
         orbMesh,
+        orbShellMesh,
+        orbShellMat,
+        orbRing1,
+        orbRing2,
+        orbRingMat,
+        orbShardsGroup,
         arrowGroup,
         shurikenGroup,
         orbMat,
@@ -1192,6 +1251,9 @@ export class SoulsEngine {
     this.envBurnTimer = 0;
     this.staminaWarningCount = 0;
     this.wasGuardHeld = false;
+    this.pendingDaggerHeavyStaminaRefund = 0;
+    this.spearHeavyFollowupReady = false;
+    this.spearHeavyFollowupTarget = null;
     this.elapsedTime = 0;
     this.souls = 0;
     this.parryCount = 0;
@@ -1302,6 +1364,9 @@ export class SoulsEngine {
     this.envBurnTimer = 0;
     this.staminaWarningCount = 0;
     this.wasGuardHeld = false;
+    this.pendingDaggerHeavyStaminaRefund = 0;
+    this.spearHeavyFollowupReady = false;
+    this.spearHeavyFollowupTarget = null;
 
     this.defeatCause = null;
     if (startAtStage === 0) {
@@ -1392,6 +1457,9 @@ export class SoulsEngine {
     this.cutsceneState = null;
     this.isBossStage = false;
     this.envBurnTimer = 0;
+    this.pendingDaggerHeavyStaminaRefund = 0;
+    this.spearHeavyFollowupReady = false;
+    this.spearHeavyFollowupTarget = null;
     this.spawnWave(0, false);
     this.emitHudSnapshot();
   }
@@ -1472,6 +1540,9 @@ export class SoulsEngine {
     this.player.maxHp = params.maxHp;
     this.player.hp = params.localHp;
     this.player.ghostHp = params.localHp;
+    this.pendingDaggerHeavyStaminaRefund = 0;
+    this.spearHeavyFollowupReady = false;
+    this.spearHeavyFollowupTarget = null;
     this.playerX = 0;
     this.playerY = 0;
     this.playerZ = params.localIsHost ? 10 : -10;
@@ -2939,17 +3010,31 @@ export class SoulsEngine {
             executed = true;
           }
         } else {
-          const useFollowupHeavy =
-            canChainHeavy ||
-            (p.comboWindow > 0 && (!this.lastAttackWasHeavy || p.action === 'idle'));
-          const heavyKey: 'heavy' | 'heavy_2' =
-            useFollowupHeavy && (canChainHeavy || this.lastAttackWasHeavy || p.comboWindow > 0)
-              ? 'heavy_2'
-              : 'heavy';
-          const spec = getPlayerAttackSpec(this.equippedWeapon, heavyKey, atkSpeedMult);
-          if (consumeStamina(p, spec.staminaCost)) {
-            this.startPlayerAttack(heavyKey, move);
-            executed = true;
+          this.pendingDaggerHeavyStaminaRefund = 0;
+          if (this.equippedWeapon === 'spear') {
+            this.spearHeavyFollowupReady = false;
+            this.spearHeavyFollowupTarget = null;
+            const spec = getPlayerAttackSpec('spear', 'heavy', atkSpeedMult);
+            if (consumeStamina(p, spec.staminaCost)) {
+              this.startPlayerAttack('heavy', move);
+              executed = true;
+            }
+          } else {
+            const useFollowupHeavy =
+              canChainHeavy ||
+              (p.comboWindow > 0 && (!this.lastAttackWasHeavy || p.action === 'idle'));
+            const heavyKey: 'heavy' | 'heavy_2' =
+              useFollowupHeavy && (canChainHeavy || this.lastAttackWasHeavy || p.comboWindow > 0)
+                ? 'heavy_2'
+                : 'heavy';
+            const spec = getPlayerAttackSpec(this.equippedWeapon, heavyKey, atkSpeedMult);
+            if (consumeStamina(p, spec.staminaCost)) {
+              if (this.equippedWeapon === 'dagger') {
+                this.pendingDaggerHeavyStaminaRefund = spec.staminaCost;
+              }
+              this.startPlayerAttack(heavyKey, move);
+              executed = true;
+            }
           }
         }
       } else if (act === 'heal' && canActFromIdle && p.flasks > 0 && p.hp < p.maxHp) {
@@ -3299,11 +3384,12 @@ export class SoulsEngine {
       const spec = getPlayerAttackSpec(this.equippedWeapon, p.action, this.getActiveAttackSpeedMult());
       const isHeavySwing =
         p.action === 'heavy' || p.action === 'heavy_2' || p.action === 'jump_slam';
-      if (p.action === 'jump_slam') {
-        // Plunge straight down rapidly during overhead slam
-        this.playerVy -= 34 * dt;
-        if (p.actionTimer >= spec.windupEnd * 0.65 && this.playerY > 0) {
-          this.playerVy = Math.min(this.playerVy, -15.5);
+      if (p.action === 'jump_slam' || (this.equippedWeapon === 'spear' && p.action === 'heavy_2')) {
+        // Plunge down during overhead slam / spear airborne 360 plunge
+        const isSpearPlunge = this.equippedWeapon === 'spear' && p.action === 'heavy_2';
+        this.playerVy -= (isSpearPlunge ? 26 : 34) * dt;
+        if (p.actionTimer >= spec.windupEnd * 0.65 && this.playerY > 0 && (!isSpearPlunge || this.playerVy < 0)) {
+          this.playerVy = Math.min(this.playerVy, isSpearPlunge ? -14.2 : -15.5);
         }
         const prevY = this.playerY;
         this.playerY = Math.max(0, this.playerY + this.playerVy * dt);
@@ -3316,11 +3402,20 @@ export class SoulsEngine {
           this.spawnShockwave(
             this.playerX + Math.sin(this.playerYaw) * 1.1,
             this.playerZ + Math.cos(this.playerYaw) * 1.1,
-            this.equippedWeapon === 'greathammer' ? 3.2 : 2.6,
-            0xffc259,
+            isSpearPlunge ? 3.2 : this.equippedWeapon === 'greathammer' ? 3.2 : 2.6,
+            isSpearPlunge ? 0x4edcff : 0xffc259,
           );
-          this.spawnParticles(this.playerX, 0.18, this.playerZ, 14, 1.0, 0.68, 0.28, 5.2);
-          this.trauma = Math.min(1, this.trauma + 0.3);
+          this.spawnParticles(
+            this.playerX,
+            0.18,
+            this.playerZ,
+            14,
+            isSpearPlunge ? 0.45 : 1.0,
+            isSpearPlunge ? 0.88 : 0.68,
+            isSpearPlunge ? 1.0 : 0.28,
+            5.2,
+          );
+          this.trauma = Math.min(1, this.trauma + 0.34);
         }
       }
       if (p.actionTimer < spec.windupEnd) {
@@ -3425,21 +3520,59 @@ export class SoulsEngine {
           this.evaluatePlayerAttackHits(spec.damage, spec.poiseDamage, spec.range, spec.arcCos, isHeavySwing);
         }
       } else {
-        this.playerVx *= Math.exp(-12 * dt);
-        this.playerVz *= Math.exp(-12 * dt);
-        if (p.actionTimer >= spec.duration) {
-          this.playerY = 0;
-          this.playerVy = 0;
-          p.comboWindow =
-            p.action === 'light_1' ||
-            p.action === 'light_2' ||
-            p.action === 'light_3' ||
-            p.action === 'light_4' ||
-            p.action === 'light_5' ||
-            p.action === 'heavy'
-              ? 0.30
-              : 0;
-          p.action = 'idle';
+        // Spear Phase 1 thrust hit -> launch automatically into airborne 360-spin slam (heavy_2)
+        if (
+          this.equippedWeapon === 'spear' &&
+          p.action === 'heavy' &&
+          this.spearHeavyFollowupReady
+        ) {
+          this.spearHeavyFollowupReady = false;
+          const followSpec = getPlayerAttackSpec(
+            'spear',
+            'heavy_2',
+            this.getActiveAttackSpeedMult(),
+          );
+          if (this.spearHeavyFollowupTarget) {
+            this.playerYaw = Math.atan2(
+              this.spearHeavyFollowupTarget.x - this.playerX,
+              this.spearHeavyFollowupTarget.z - this.playerZ,
+            );
+          }
+          p.action = 'heavy_2';
+          p.actionTimer = 0;
+          p.actionDuration = followSpec.duration;
+          p.attackHitSet = false;
+          p.comboWindow = 0;
+          this.lastAttackKey = 'heavy_2';
+          this.lastAttackWasHeavy = false;
+          this.playerVy = 11.2;
+          this.playerVx = Math.sin(this.playerYaw) * 5.6;
+          this.playerVz = Math.cos(this.playerYaw) * 5.6;
+          this.playerScaleY = 1.16;
+          this.playerScaleXZ = 0.88;
+          soulsAudio.playJump();
+          this.spawnParticles(this.playerX, 0.2, this.playerZ, 12, 0.48, 0.88, 1.0, 4.4);
+          this.spearHeavyFollowupTarget = null;
+        } else {
+          this.playerVx *= Math.exp(-12 * dt);
+          this.playerVz *= Math.exp(-12 * dt);
+          if (p.actionTimer >= spec.duration) {
+            this.playerY = 0;
+            this.playerVy = 0;
+            this.pendingDaggerHeavyStaminaRefund = 0;
+            this.spearHeavyFollowupReady = false;
+            this.spearHeavyFollowupTarget = null;
+            p.comboWindow =
+              p.action === 'light_1' ||
+              p.action === 'light_2' ||
+              p.action === 'light_3' ||
+              p.action === 'light_4' ||
+              p.action === 'light_5' ||
+              p.action === 'heavy'
+                ? 0.30
+                : 0;
+            p.action = 'idle';
+          }
         }
       }
     } else if (p.action === 'heal') {
@@ -3652,7 +3785,8 @@ export class SoulsEngine {
       slot.poiseDamage = poiseDmg;
       slot.ownerX = this.playerX;
       slot.ownerZ = this.playerZ;
-      slot.orbMesh.visible = false;
+      slot.orbGroup.visible = false;
+      slot.orbMesh.visible = true;
       slot.arrowGroup.visible = true;
       slot.shurikenGroup.visible = false;
       slot.ownerEnemyId = null;
@@ -3995,6 +4129,18 @@ export class SoulsEngine {
             this.soloOpponentYaw,
           );
         const finalDmg = backstab ? Math.round(baseDmg * 1.5) : baseDmg;
+        if (this.equippedWeapon === 'spear' && this.player.action === 'heavy') {
+          this.spearHeavyFollowupReady = true;
+          this.spearHeavyFollowupTarget = {
+            x: this.soloOpponentX,
+            z: this.soloOpponentZ,
+          };
+          this.soloOpponentStaggerTimer = Math.max(
+            this.soloOpponentStaggerTimer,
+            SPEAR_HEAVY_STUN_SEC,
+          );
+          this.emitCombatText('CHOÁNG 0.5s!', 'parry', this.soloOpponentX, 2.2, this.soloOpponentZ);
+        }
         this.spawnWeaponSkinImpactVfx(
           this.soloOpponentX,
           0,
@@ -4035,6 +4181,62 @@ export class SoulsEngine {
           this.equippedWeapon,
         );
         this.handleEnemyHitResult(er, res, isHeavy, this.playerX, this.playerZ);
+
+        // Dagger Heavy Dash-Through vs Stunned Enemy -> Zero Stamina Cost (full refund)
+        if (
+          this.equippedWeapon === 'dagger' &&
+          isHeavy &&
+          this.pendingDaggerHeavyStaminaRefund > 0 &&
+          res.wasRiposte
+        ) {
+          this.player.stamina = Math.min(
+            this.player.maxStamina,
+            this.player.stamina + this.pendingDaggerHeavyStaminaRefund,
+          );
+          this.player.exhaustedTimer = 0;
+          this.pendingDaggerHeavyStaminaRefund = 0;
+          this.emitCombatText(
+            '0 STAMINA!',
+            'parry',
+            this.playerX,
+            2.28 + this.playerY,
+            this.playerZ,
+          );
+          this.setCue('CHÉM XUYÊN KẺ CHOÁNG — KHÔNG TỐN STAMINA!', 1.6);
+        }
+
+        // Spear Heavy Phase 1 -> Knockback + 0.5s stun + Queue Phase 2 Jump 360 Slam
+        if (this.equippedWeapon === 'spear' && this.player.action === 'heavy') {
+          const kdx = e.x - this.playerX;
+          const kdz = e.z - this.playerZ;
+          const kd = Math.hypot(kdx, kdz) || 1;
+          const pushDist = e.isBoss ? 1.35 : e.isMiniBoss ? 2.0 : 2.75;
+          const pushed = this.resolveWorldCollision(
+            e.x + (kdx / kd) * pushDist,
+            e.z + (kdz / kd) * pushDist,
+            e.radius,
+          );
+          e.x = pushed.x;
+          e.z = pushed.z;
+          e.vx = (kdx / kd) * (e.isBoss ? 4.2 : 7.8);
+          e.vz = (kdz / kd) * (e.isBoss ? 4.2 : 7.8);
+          if (e.hp > 0 && applySpearHeavyPhase1Hit(e, SPEAR_HEAVY_STUN_SEC)) {
+            this.emitCombatText('ĐẨY LÙI & CHOÁNG 0.5s!', 'parry', e.x, 2.2, e.z);
+          }
+          this.spearHeavyFollowupReady = true;
+          this.spearHeavyFollowupTarget = { x: e.x, z: e.z };
+          this.setCue('ĐÂM TRÚNG — NHẢY QUAY BỔ GIÁO!', 1.3);
+        } else if (
+          this.equippedWeapon === 'spear' &&
+          this.player.action === 'heavy_2' &&
+          e.hp > 0
+        ) {
+          applySpearHeavySlowHit(e, SPEAR_HEAVY_SLOW_SEC);
+          this.spawnShockwave(e.x, e.z, 3.1, 0x4edcff);
+          this.spawnParticles(e.x, 0.9, e.z, 18, 0.42, 0.88, 1.0, 5.6, 2.0, 0.085);
+          this.emitCombatText('CHẬM 3s!', 'parry', e.x, 2.5, e.z);
+          this.setCue('BỔ GIÁO — LÀM CHẬM ĐỊCH 3 GIÂY!', 1.8);
+        }
       }
     }
     if (anyHit) {
@@ -4079,7 +4281,14 @@ export class SoulsEngine {
         continue;
       }
 
-      const stealthTick = tickEnemyStealth(e, dt);
+      tickEnemySlow(e, dt);
+      const eDt = dt * getEnemyTimeScale(e);
+      if (e.slowTimer > 0 && Math.random() < dt * 8) {
+        const sGy = getChapterGroundHeight(this.chapterIndex, e.x, e.z, this.isBossStage);
+        this.spawnParticles(e.x, sGy + 0.65, e.z, 1, 0.36, 0.86, 1.0, 1.6, 0.8, 0.068);
+      }
+
+      const stealthTick = tickEnemyStealth(e, eDt);
       if (stealthTick.expiredThisTick) {
         if (e.action !== 'windup' && e.action !== 'active') {
           e.stealthAmbushPending = false;
@@ -4087,7 +4296,7 @@ export class SoulsEngine {
         const revealGy = getChapterGroundHeight(this.chapterIndex, e.x, e.z, this.isBossStage);
         this.spawnParticles(e.x, revealGy + 0.9, e.z, 10, 0.62, 0.42, 0.98, 3.8);
       }
-      if (e.isInvisible && Math.random() < dt * 7) {
+      if (e.isInvisible && Math.random() < eDt * 7) {
         const mistGy = getChapterGroundHeight(this.chapterIndex, e.x, e.z, this.isBossStage);
         this.spawnParticles(e.x, mistGy + 0.16, e.z, 1, 0.48, 0.32, 0.85, 1.2, 0.5, 0.08);
       }
@@ -4098,10 +4307,10 @@ export class SoulsEngine {
       const toPlayerYaw = Math.atan2(dx, dz);
 
       if (e.attackCooldown > 0) {
-        e.attackCooldown = Math.max(0, e.attackCooldown - dt);
+        e.attackCooldown = Math.max(0, e.attackCooldown - eDt);
       }
 
-      e.actionTimer += dt;
+      e.actionTimer += eDt;
 
       if (e.action === 'qte_grab') {
         e.shieldRaised = false;
@@ -4911,8 +5120,8 @@ export class SoulsEngine {
         }
       }
 
-      e.x += e.vx * dt;
-      e.z += e.vz * dt;
+      e.x += e.vx * eDt;
+      e.z += e.vz * eDt;
       const clamped = this.resolveWorldCollision(e.x, e.z, e.radius);
       if (e.isBoss) {
         const lavaSafe = clampBossInsideLavaEdge(
@@ -4929,7 +5138,7 @@ export class SoulsEngine {
         e.z = clamped.z;
       }
 
-      this.animateEnemyRig(er, dt);
+      this.animateEnemyRig(er, eDt);
     }
   }
 
@@ -5172,25 +5381,58 @@ export class SoulsEngine {
       slot.arrowTipMat.color.setHex(0xaaff44);
       slot.arrowTipMat.emissive.setHex(0x6dff24);
       slot.arrowTipMat.emissiveIntensity = 2.2;
-      slot.orbMesh.visible = !isArrow && !isShuriken;
+      const isOrb = !isArrow && !isShuriken;
+      slot.orbGroup.visible = isOrb;
+      slot.orbMesh.visible = isOrb;
       slot.arrowGroup.visible = isArrow;
       slot.shurikenGroup.visible = isShuriken;
-      slot.group.scale.setScalar(isHeavyArrow ? 1.9 : isShuriken ? 1.15 : 1.0);
+      const orbEl = resolveEnemyProjectileElement(e.archetype, attackType, this.chapterIndex);
+      slot.orbElement = orbEl;
       if (isArrow) {
+        slot.group.scale.setScalar(isHeavyArrow ? 1.9 : 1.0);
         slot.group.rotation.set(0, yaw, 0);
       } else if (isShuriken) {
+        slot.group.scale.setScalar(1.15);
         slot.group.rotation.set(0, yaw, 0);
       } else {
         slot.group.rotation.set(0, 0, 0);
-        if (isSpread && this.chapterIndex === 1) {
-          slot.orbMat.color.setHex(0x68dfff);
-          slot.orbMat.emissive.setHex(0x28aaff);
-        } else if (isSpread && this.chapterIndex === 4) {
-          slot.orbMat.color.setHex(0x6eff63);
-          slot.orbMat.emissive.setHex(0x24b838);
+        if (orbEl === 'frost') {
+          slot.orbMat.color.setHex(0xd8f8ff);
+          slot.orbMat.emissive.setHex(0x38c8ff);
+          slot.orbMat.emissiveIntensity = 3.2;
+          slot.orbShellMat.color.setHex(0x70e4ff);
+          slot.orbShellMat.opacity = 0.44;
+          slot.orbRingMat.color.setHex(0xb5f4ff);
+          slot.orbRingMat.opacity = 0.72;
+          slot.group.scale.setScalar(1.06);
+        } else if (orbEl === 'poison') {
+          slot.orbMat.color.setHex(0xb4ff4f);
+          slot.orbMat.emissive.setHex(0x34d828);
+          slot.orbMat.emissiveIntensity = 3.3;
+          slot.orbShellMat.color.setHex(0x28b836);
+          slot.orbShellMat.opacity = 0.46;
+          slot.orbRingMat.color.setHex(0x8cff40);
+          slot.orbRingMat.opacity = 0.72;
+          slot.group.scale.setScalar(1.08);
+        } else if (orbEl === 'magma') {
+          slot.orbMat.color.setHex(0xffa030);
+          slot.orbMat.emissive.setHex(0xff2200);
+          slot.orbMat.emissiveIntensity = 3.8;
+          slot.orbShellMat.color.setHex(0xb82208);
+          slot.orbShellMat.opacity = 0.54;
+          slot.orbRingMat.color.setHex(0xff6a14);
+          slot.orbRingMat.opacity = 0.76;
+          slot.group.scale.setScalar(1.24);
         } else {
-          slot.orbMat.color.setHex(0xff7722);
-          slot.orbMat.emissive.setHex(0xff4500);
+          // fire
+          slot.orbMat.color.setHex(0xffdd75);
+          slot.orbMat.emissive.setHex(0xff5500);
+          slot.orbMat.emissiveIntensity = 3.6;
+          slot.orbShellMat.color.setHex(0xff4810);
+          slot.orbShellMat.opacity = 0.46;
+          slot.orbRingMat.color.setHex(0xffaa22);
+          slot.orbRingMat.opacity = 0.72;
+          slot.group.scale.setScalar(1.1);
         }
       }
       slot.group.position.set(slot.x, slot.y, slot.z);
@@ -5230,7 +5472,12 @@ export class SoulsEngine {
       p.z += p.vz * dt;
       p.group.position.set(p.x, p.y, p.z);
       if (p.kind === 'orb') {
-        p.group.rotation.y += dt * 6;
+        p.orbShellMesh.rotation.y += dt * 4.8;
+        p.orbShellMesh.rotation.x += dt * 3.1;
+        p.orbRing1.rotation.z += dt * 8.5;
+        p.orbRing2.rotation.z -= dt * 7.2;
+        p.orbShardsGroup.rotation.y -= dt * 6.5;
+        p.orbShardsGroup.rotation.x += dt * 2.4;
       } else if (p.kind === 'shuriken') {
         p.shurikenGroup.rotation.y += dt * 28;
       }
@@ -5271,6 +5518,20 @@ export class SoulsEngine {
         if (style.blackSmokeCount > 0 && Math.random() < dt * 26) {
           this.spawnSmokePuffs(p.x, p.y, p.z, 'black', style.blackSmokeCount);
         }
+      } else if (p.kind === 'orb') {
+        if (Math.random() < 0.85) {
+          if (p.orbElement === 'frost') {
+            this.spawnParticles(p.x, p.y, p.z, 2, 0.56, 0.92, 1.0, 1.5, -0.4, 0.068);
+          } else if (p.orbElement === 'poison') {
+            this.spawnParticles(p.x, p.y, p.z, 2, 0.48, 0.98, 0.24, 1.4, -0.5, 0.072);
+          } else if (p.orbElement === 'magma') {
+            this.spawnParticles(p.x, p.y, p.z, 2, 1.0, 0.34, 0.05, 1.9, 3.2, 0.085);
+            this.spawnParticles(p.x, p.y, p.z, 1, 0.28, 0.08, 0.05, 1.2, 1.5, 0.07);
+          } else {
+            // fire
+            this.spawnParticles(p.x, p.y, p.z, 2, 1.0, 0.54, 0.12, 1.6, -1.6, 0.076);
+          }
+        }
       } else if (Math.random() < 0.65) {
         if (p.kind === 'shuriken') {
           this.spawnParticles(p.x, p.y, p.z, 1, 0.74, 0.45, 1.0, 1.4, 0, 0.06);
@@ -5278,8 +5539,6 @@ export class SoulsEngine {
           this.spawnParticles(p.x, p.y, p.z, 2, 0.45, 1.0, 0.35, 1.6, 0, 0.085);
         } else if (p.kind === 'arrow') {
           this.spawnParticles(p.x, p.y, p.z, 1, 0.62, 1.0, 0.28, 0.9, 0, 0.055);
-        } else {
-          this.spawnParticles(p.x, p.y, p.z, 1, 1.0, 0.42, 0.1, 1.2, 0, 0.07);
         }
       }
 
@@ -5410,6 +5669,21 @@ export class SoulsEngine {
                 : p.kind === 'orb'
                   ? 'Đạn phép ma lực'
                   : 'Mũi tên tầm xa';
+            if (p.kind === 'orb') {
+              if (p.orbElement === 'frost') {
+                this.spawnShockwave(p.x, p.z, 1.85, 0x70e4ff);
+                this.spawnParticles(p.x, p.y, p.z, 16, 0.56, 0.92, 1.0, 5.2, 2.0, 0.078);
+              } else if (p.orbElement === 'poison') {
+                this.spawnShockwave(p.x, p.z, 1.85, 0x62ff40);
+                this.spawnParticles(p.x, p.y, p.z, 16, 0.45, 0.96, 0.25, 5.0, 2.5, 0.082);
+              } else if (p.orbElement === 'magma') {
+                this.spawnShockwave(p.x, p.z, 2.2, 0xff4408);
+                this.spawnParticles(p.x, p.y, p.z, 20, 1.0, 0.35, 0.06, 6.2, 6.0, 0.09);
+              } else {
+                this.spawnShockwave(p.x, p.z, 1.9, 0xff8022);
+                this.spawnParticles(p.x, p.y, p.z, 16, 1.0, 0.55, 0.14, 5.6, 2.0, 0.082);
+              }
+            }
             this.handlePlayerHitEffects(res.outcome, res.hpDamage, p.x, p.z, projSource);
             p.active = false;
             p.group.visible = false;
@@ -6184,11 +6458,15 @@ export class SoulsEngine {
 
     const flash = e.hitFlashTimer > 0;
     const isWindup = e.action === 'windup';
+    const isSlowed = e.slowTimer > 0;
     for (let i = 0; i < rig.hitFlashMaterials.length; i++) {
       const mat = rig.hitFlashMaterials[i];
       if (flash) {
         mat.emissive.setHex(0xffffff);
         mat.emissiveIntensity = 1.4;
+      } else if (isSlowed) {
+        mat.emissive.setHex(0x1f6e94);
+        mat.emissiveIntensity = 0.55;
       } else {
         mat.emissive.copy(rig.baseEmissiveColors[i]);
         mat.emissiveIntensity = rig.baseEmissiveIntensities[i];
@@ -6610,6 +6888,9 @@ export class SoulsEngine {
     }
     for (const b of this.skyLightnings) {
       disposeObjectResources(b.group, this.sharedTexturesSet);
+    }
+    for (const p of this.projectiles) {
+      disposeObjectResources(p.group, this.sharedTexturesSet);
     }
     disposeObjectResources(this.playerRig.root, this.sharedTexturesSet);
     if (this.soloOpponentRig) {

@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Tàn Tro Thánh Điện</string>
+    <string name="title_activity_main">Tàn Tro Thánh Điện</string>
+    <string name="package_name">com.tantrothanhdien.game</string>
+    <string name="custom_url_scheme">com.tantrothanhdien.game</string>
+</resources>

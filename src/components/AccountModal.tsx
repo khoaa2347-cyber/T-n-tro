@@ -20,6 +20,7 @@ import {
   WEAPON_SKIN_ORDER,
 } from '../game/weaponShop';
 import { signInWithGooglePopup, signOutFirebase } from '../firebase';
+import { isCapacitorNative } from '../utils/nativeRuntime';
 import {
   loginAccountWithCode,
   loginAccountWithPassword,
@@ -213,7 +214,13 @@ export const AccountModal: React.FC<AccountModalProps> = ({
       resetOtpFeedback();
       onAuthSuccess(synced);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Đăng nhập Google thất bại.');
+      if (isCapacitorNative()) {
+        setError(
+          'Trên ứng dụng Android APK, đăng nhập Google popup bị WebView hạn chế. Vui lòng dùng tab Mã Email (OTP) hoặc Mật khẩu ở trên.',
+        );
+      } else {
+        setError(err instanceof Error ? err.message : 'Đăng nhập Google thất bại.');
+      }
     } finally {
       setBusy(false);
     }

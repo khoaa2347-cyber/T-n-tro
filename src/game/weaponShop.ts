@@ -33,12 +33,15 @@ export interface WeaponDefinition {
   specialNote: string;
 }
 
+export const SPEAR_PRICE = 30000;
+
 export const WEAPON_ORDER: PlayerWeaponId[] = [
   'sword',
   'dual_blades',
   'greathammer',
   'bow',
   'dagger',
+  'spear',
 ];
 
 export const WEAPON_CATALOG: Record<PlayerWeaponId, WeaponDefinition> = {
@@ -48,9 +51,9 @@ export const WEAPON_CATALOG: Record<PlayerWeaponId, WeaponDefinition> = {
     price: 0,
     tagline: 'Cân bằng công thủ · Kèm khiên đỡ và phản đòn',
     speedNote: 'Tốc độ chuẩn (1.0x)',
-    damageNote: '28–58 Nhẹ · 66–76 Nặng · 62 Nhảy',
+    damageNote: '28–58 Nhẹ · 62–68 Nặng · 58 Nhảy',
     staminaNote: '16 Nhẹ · 28 Nặng',
-    specialNote: 'Khiên đỡ phẳng & Phản đòn thép',
+    specialNote: 'Đòn nặng xoay 360° chém ngang · Khiên đỡ & Phản đòn',
   },
   dual_blades: {
     id: 'dual_blades',
@@ -58,9 +61,9 @@ export const WEAPON_CATALOG: Record<PlayerWeaponId, WeaponDefinition> = {
     price: 18000,
     tagline: 'Chém liên hoàn tốc độ cao bằng cả hai tay',
     speedNote: 'Tốc độ đánh nhanh gấp 1.6x',
-    damageNote: '2/3 sát thương Kiếm · Đòn nhảy yếu hơn',
-    staminaNote: 'Bằng Kiếm (16 Nhẹ · 28 Nặng)',
-    specialNote: 'Tầm đánh 3/4 Kiếm · Song đao hai tay',
+    damageNote: '19–39 Nhẹ · 48–52 X-Chém · 36 Nhảy',
+    staminaNote: '16–22 Nhẹ · 26–28 Nặng',
+    specialNote: 'Đòn nặng lao tới chém hình chữ X lớn · Tầm 3/4 Kiếm',
   },
   greathammer: {
     id: 'greathammer',
@@ -68,9 +71,9 @@ export const WEAPON_CATALOG: Record<PlayerWeaponId, WeaponDefinition> = {
     price: 23000,
     tagline: 'Vũ khí hạng nặng nghiền nát giáp và phá thế',
     speedNote: 'Đánh chậm hơn Kiếm',
-    damageNote: 'Thường 34 · Nặng 76 · Nhảy x3 (102)',
+    damageNote: '40–84 Nhẹ · 86–96 Nặng · 98 Nhảy',
     staminaNote: 'Tốn gấp 2x năng lượng Kiếm',
-    specialNote: 'Chấn động mạnh · Phá tư thế cực cao',
+    specialNote: 'Đòn nặng bổ búa uy lực · Phá tư thế cực cao',
   },
   bow: {
     id: 'bow',
@@ -88,9 +91,19 @@ export const WEAPON_CATALOG: Record<PlayerWeaponId, WeaponDefinition> = {
     price: 26000,
     tagline: 'Ám sát sau lưng chí mạng · Né 3 lần tăng tốc cực hạn',
     speedNote: 'Nhanh bằng Song Đao (1.6x) · Né 3 lần buff x1.6 (3s)',
-    damageNote: 'Giữ nguyên Kiếm · Đánh sau lưng x1.5 · Choáng sau lưng x2.5',
-    staminaNote: 'Tốn ít năng lượng hơn bình thường (13 Nhẹ · 22 Nặng)',
-    specialNote: 'Tầm đánh 1/2 Kiếm · Không tàng hình',
+    damageNote: '17–36 Nhẹ · 42–46 Nặng · Sau lưng x1.5 / Choáng x2.5',
+    staminaNote: 'Ít Stamina (13 Nhẹ · 22 Nặng · 0 khi chém địch choáng)',
+    specialNote: 'Đòn nặng chém lướt qua địch · Địch choáng không tốn Stamina',
+  },
+  spear: {
+    id: 'spear',
+    name: 'Trường Thương Thánh Điện',
+    price: SPEAR_PRICE,
+    tagline: 'Tầm đâm xa linh hoạt · Kết liễu nhảy xoay bổ làm chậm 3s',
+    speedNote: 'Đâm thẳng & Quật giáo liên hoàn (tầm xa)',
+    damageNote: '28–48 Nhẹ · 32+48 Nặng 2 nhịp · 54 Nhảy',
+    staminaNote: '16–22 Nhẹ · 30 Nặng (nhịp 2 miễn phí)',
+    specialNote: 'Đòn nặng đâm trúng gây choáng 0.5s rồi nhảy bổ làm chậm 3s',
   },
 };
 
@@ -305,7 +318,8 @@ function isWeaponId(val: unknown): val is PlayerWeaponId {
     val === 'dual_blades' ||
     val === 'greathammer' ||
     val === 'bow' ||
-    val === 'dagger'
+    val === 'dagger' ||
+    val === 'spear'
   );
 }
 

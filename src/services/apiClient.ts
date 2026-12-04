@@ -1,5 +1,11 @@
 import type { PlayerWeaponId, WeaponSkinId } from '../game/types';
 import type { ShopProfile, WeaponSkinDefinition } from '../game/weaponShop';
+import {
+  readNativePersistedToken,
+  resolveApiUrl,
+  resolveWebSocketUrl,
+  writeNativePersistedToken,
+} from '../utils/nativeRuntime';
 
 export interface SafeSelfUser {
   uid: string;
@@ -86,11 +92,12 @@ export interface SoloRoomSnapshot {
   players: SoloRoomPlayerSnapshot[];
 }
 
-// Held in memory only (never stored in localStorage/sessionStorage); HttpOnly cookie handles reload continuity
-let memorySessionToken: string | null = null;
+// Held in memory on Web (HttpOnly cookie handles reload continuity); persisted only inside Capacitor Native APK
+let memorySessionToken: string | null = readNativePersistedToken();
 
 export function setMemorySessionToken(token: string | null): void {
   memorySessionToken = token;
+  writeNativePersistedToken(token);
 }
 
 export function getMemorySessionToken(): string | null {
@@ -115,7 +122,8 @@ async function apiRequest<T>(
       'Đang mở bản tải offline trên máy nên không kết nối được máy chủ tài khoản/OTP. Vui lòng mở bản trực tuyến để đăng nhập và chơi Solo.',
     );
   }
-  const res = await fetch(url, {
+  const targetUrl = resolveApiUrl(url);
+  const res = await fetch(targetUrl, {
     method: options?.method ?? 'GET',
     headers,
     credentials: 'include',
@@ -151,7 +159,7 @@ export async function fetchCurrentAccountStatus(): Promise<AccountAuthFetchResul
     headers.Authorization = `Bearer ${memorySessionToken}`;
   }
   try {
-    const res = await fetch('/api/auth/me', {
+    const res = await fetch(resolveApiUrl('/api/auth/me'), {
       method: 'GET',
       headers,
       credentials: 'include',
@@ -355,9 +363,5 @@ export async function respondToFriendRequest(
 }
 
 export function createSoloWebSocket(): WebSocket {
-  const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-  const tokenParam = memorySessionToken
-    ? `?token=${encodeURIComponent(memorySessionToken)}`
-    : '';
-  return new WebSocket(`${proto}//${window.location.host}/ws${tokenParam}`);
+  return new WebSocket(resolveWebSocketUrl(memorySessionToken));
 }

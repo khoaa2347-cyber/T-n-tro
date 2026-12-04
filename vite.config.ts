@@ -238,6 +238,7 @@ export default defineConfig(() => {
         },
         closeBundle(error?: Error): void {
           if (error) return;
+          if (process.env.CAPACITOR_BUILD === 'true') return;
           const distDir = path.resolve(__dirname, 'dist');
           const indexPath = path.resolve(distDir, 'index.html');
           if (!fs.existsSync(indexPath)) return;

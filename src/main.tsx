@@ -3,6 +3,7 @@ import {registerSW} from 'virtual:pwa-register';
 import App from './App.tsx';
 import {ErrorBoundary} from './components/ErrorBoundary';
 import './index.css';
+import {isCapacitorNative} from './utils/nativeRuntime';
 import {
   shouldRunPeriodicCheck,
   syncBrowserLinkToVersion,
@@ -11,8 +12,10 @@ import {
 
 const BUILD_VER =
   typeof __APP_BUILD_VERSION__ !== 'undefined' ? __APP_BUILD_VERSION__ : 'dev';
+const RUNNING_NATIVE_APP =
+  typeof window !== 'undefined' && isCapacitorNative(window);
 
-if (typeof window !== 'undefined') {
+if (typeof window !== 'undefined' && !RUNNING_NATIVE_APP) {
   const synced = syncBrowserLinkToVersion(window.location.href, BUILD_VER);
   if (synced.changed) {
     try {
@@ -25,6 +28,7 @@ if (typeof window !== 'undefined') {
 
 if (
   typeof window !== 'undefined' &&
+  !RUNNING_NATIVE_APP &&
   (window.location.protocol === 'http:' || window.location.protocol === 'https:') &&
   'serviceWorker' in navigator
 ) {

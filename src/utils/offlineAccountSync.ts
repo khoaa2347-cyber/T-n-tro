@@ -285,7 +285,8 @@ export function loadPendingOfflineSync(uid: string): PendingOfflineProgress {
               w === 'dual_blades' ||
               w === 'greathammer' ||
               w === 'bow' ||
-              w === 'dagger',
+              w === 'dagger' ||
+              w === 'spear',
           )
         : [],
       equippedWeapon: parsed.equippedWeapon,

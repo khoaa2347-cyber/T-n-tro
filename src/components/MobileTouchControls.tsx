@@ -128,7 +128,9 @@ export const MobileTouchControls: React.FC<MobileTouchControlsProps> = ({
       ? 'Bắn'
       : equippedWeapon === 'greathammer'
         ? 'Đập'
-        : 'Chém';
+        : equippedWeapon === 'spear'
+          ? 'Đâm'
+          : 'Chém';
   const heavyLabel = equippedWeapon === 'bow' ? '3 Tên' : 'Nặng';
 
   return (

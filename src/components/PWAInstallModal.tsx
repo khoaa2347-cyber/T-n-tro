@@ -38,6 +38,7 @@ export const AppAutoUpdater: React.FC<AppAutoUpdaterProps> = ({ isPlaying }) => 
     updateReady,
     updateSource,
     isApplyingUpdate,
+    isNativeAndroid,
     isOfflineFile,
     latestVersion,
     applyUpdate,
@@ -47,7 +48,7 @@ export const AppAutoUpdater: React.FC<AppAutoUpdaterProps> = ({ isPlaying }) => 
     enableAutoSync: true,
   });
 
-  if (isPlaying) {
+  if (isPlaying || isNativeAndroid) {
     return null;
   }
 
@@ -112,6 +113,7 @@ export const DownloadGameModal: React.FC<DownloadGameModalProps> = ({
     isInstallable,
     isInstalled,
     isIOS,
+    isNativeAndroid,
     isOfflineFile,
     currentVersion,
     latestVersion,
@@ -378,6 +380,23 @@ export const DownloadGameModal: React.FC<DownloadGameModalProps> = ({
                 )}
               </button>
             </div>
+          </div>
+          {/* Section 3: Native Android APK from GitHub Releases */}
+          <div className="rounded-sm border border-[#72c482]/65 bg-[#0e1913]/90 p-3.5">
+            <div className="font-souls text-xs sm:text-sm font-bold text-[#9de6aa] uppercase tracking-wider">
+              Cách 3 · Cài Tệp .APK Android Từ GitHub
+            </div>
+            {isNativeAndroid ? (
+              <p className="mt-1 text-xs text-[#b8e8c1]">
+                Bạn đang chạy trực tiếp bản <strong>Android App (.APK)</strong> (phiên bản{' '}
+                <strong>{currentVersion}</strong>) với màn hình ngang toàn màn hình, rung phản hồi và chơi offline hoàn chỉnh.
+              </p>
+            ) : (
+              <p className="mt-1 text-xs text-[#d6e8d9]">
+                Dự án đã tích hợp sẵn mã nguồn Android (Capacitor) và quy trình tự đóng gói APK trên GitHub. Khi đẩy mã lên GitHub, vào mục <strong>Releases</strong> hoặc <strong>Actions → Build Android APK</strong> để tải tệp{' '}
+                <code className="text-[#ffe099]">TanTroThanhDien.apk</code> cài trực tiếp lên điện thoại Android.
+              </p>
+            )}
           </div>
         </div>
       </div>

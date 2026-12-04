@@ -117,26 +117,26 @@ export const PLAYER_ATTACKS: Record<
   heavy: {
     action: 'heavy',
     staminaCost: COSTS.heavy,
-    duration: 0.84,
-    windupEnd: 0.32,
-    activeEnd: 0.50,
-    damage: 66,
-    poiseDamage: 62,
-    range: 3.7,
-    arcCos: 0.05,
-    lungeSpeed: 7.4,
+    duration: 0.76,
+    windupEnd: 0.26,
+    activeEnd: 0.48,
+    damage: 62,
+    poiseDamage: 60,
+    range: 3.85,
+    arcCos: -1.0,
+    lungeSpeed: 5.5,
   },
   heavy_2: {
     action: 'heavy_2',
     staminaCost: COSTS.heavy + 4,
-    duration: 0.88,
-    windupEnd: 0.30,
-    activeEnd: 0.54,
-    damage: 76,
-    poiseDamage: 74,
+    duration: 0.84,
+    windupEnd: 0.28,
+    activeEnd: 0.50,
+    damage: 68,
+    poiseDamage: 68,
     range: 4.0,
-    arcCos: -0.55,
-    lungeSpeed: 9.0,
+    arcCos: -0.65,
+    lungeSpeed: 8.6,
   },
   jump_slam: {
     action: 'jump_slam',
@@ -144,8 +144,8 @@ export const PLAYER_ATTACKS: Record<
     duration: 0.68,
     windupEnd: 0.18,
     activeEnd: 0.38,
-    damage: 62,
-    poiseDamage: 58,
+    damage: 58,
+    poiseDamage: 56,
     range: 3.65,
     arcCos: -0.1,
     lungeSpeed: 9.4,
@@ -194,6 +194,121 @@ export function getEffectiveWeaponAttackSpeedMult(
     : 1;
 }
 
+export const SPEAR_HEAVY_STUN_SEC = 0.5;
+export const SPEAR_HEAVY_SLOW_SEC = 3.0;
+export const SPEAR_SLOW_SPEED_MULT = 0.45;
+
+export const SPEAR_ATTACK_SPECS: Record<PlayerAttackKey, AttackSpec> = {
+  light_1: {
+    action: 'light_1',
+    staminaCost: 16,
+    duration: 0.46,
+    windupEnd: 0.13,
+    activeEnd: 0.28,
+    damage: 28,
+    poiseDamage: 22,
+    range: 4.55,
+    arcCos: 0.42,
+    lungeSpeed: 8.2,
+  },
+  light_2: {
+    action: 'light_2',
+    staminaCost: 16,
+    duration: 0.48,
+    windupEnd: 0.14,
+    activeEnd: 0.30,
+    damage: 31,
+    poiseDamage: 24,
+    range: 4.15,
+    arcCos: -0.25,
+    lungeSpeed: 5.5,
+  },
+  light_3: {
+    action: 'light_3',
+    staminaCost: 18,
+    duration: 0.52,
+    windupEnd: 0.15,
+    activeEnd: 0.32,
+    damage: 36,
+    poiseDamage: 30,
+    range: 4.85,
+    arcCos: 0.46,
+    lungeSpeed: 10.6,
+  },
+  light_4: {
+    action: 'light_4',
+    staminaCost: 20,
+    duration: 0.58,
+    windupEnd: 0.17,
+    activeEnd: 0.36,
+    damage: 39,
+    poiseDamage: 34,
+    range: 4.25,
+    arcCos: -0.35,
+    lungeSpeed: 6.0,
+  },
+  light_5: {
+    action: 'light_5',
+    staminaCost: 19,
+    duration: 0.50,
+    windupEnd: 0.14,
+    activeEnd: 0.31,
+    damage: 42,
+    poiseDamage: 36,
+    range: 4.70,
+    arcCos: 0.40,
+    lungeSpeed: 9.2,
+  },
+  light_6: {
+    action: 'light_6',
+    staminaCost: 22,
+    duration: 0.66,
+    windupEnd: 0.20,
+    activeEnd: 0.42,
+    damage: 48,
+    poiseDamage: 46,
+    range: 4.45,
+    arcCos: -0.55,
+    lungeSpeed: 7.6,
+  },
+  heavy: {
+    action: 'heavy',
+    staminaCost: 30,
+    duration: 0.56,
+    windupEnd: 0.16,
+    activeEnd: 0.34,
+    damage: 32,
+    poiseDamage: 38,
+    range: 4.90,
+    arcCos: 0.35,
+    lungeSpeed: 12.6,
+  },
+  heavy_2: {
+    action: 'heavy_2',
+    staminaCost: 0,
+    duration: 0.84,
+    windupEnd: 0.38,
+    activeEnd: 0.56,
+    damage: 48,
+    poiseDamage: 56,
+    range: 3.90,
+    arcCos: -1.0,
+    lungeSpeed: 8.6,
+  },
+  jump_slam: {
+    action: 'jump_slam',
+    staminaCost: 18,
+    duration: 0.68,
+    windupEnd: 0.18,
+    activeEnd: 0.38,
+    damage: 54,
+    poiseDamage: 52,
+    range: 4.10,
+    arcCos: -0.20,
+    lungeSpeed: 9.0,
+  },
+};
+
 export function getPlayerAttackSpec(
   weaponId: PlayerWeaponId,
   actionKey: PlayerAttackKey,
@@ -201,8 +316,22 @@ export function getPlayerAttackSpec(
 ): AttackSpec {
   const base = PLAYER_ATTACKS[actionKey];
   if (weaponId === 'dual_blades') {
-    // Song Đao: 1.6x faster speed, 2/3 damage of sword, jump attack weaker than sword, 3/4 range
+    // Song Đao: 1.6x faster speed, X-dash heavy lunge, 2/3 sword light damage, weaker jump_slam, 3/4 range
     const speedScale = 1 / 1.6;
+    if (actionKey === 'heavy' || actionKey === 'heavy_2') {
+      return {
+        ...base,
+        staminaCost: actionKey === 'heavy' ? 26 : 28,
+        duration: actionKey === 'heavy' ? 0.56 : 0.58,
+        windupEnd: actionKey === 'heavy' ? 0.19 : 0.18,
+        activeEnd: actionKey === 'heavy' ? 0.35 : 0.36,
+        damage: actionKey === 'heavy' ? 48 : 52,
+        poiseDamage: actionKey === 'heavy' ? 46 : 52,
+        range: actionKey === 'heavy' ? 3.15 : 3.25,
+        arcCos: actionKey === 'heavy' ? 0.05 : -0.25,
+        lungeSpeed: actionKey === 'heavy' ? 13.8 : 11.5,
+      };
+    }
     return {
       ...base,
       duration: Number((base.duration * speedScale).toFixed(3)),
@@ -210,7 +339,7 @@ export function getPlayerAttackSpec(
       activeEnd: Number((base.activeEnd * speedScale).toFixed(3)),
       damage:
         actionKey === 'jump_slam'
-          ? Math.round(base.damage * 0.55)
+          ? 36
           : Math.round(base.damage * (2 / 3)),
       poiseDamage: Math.round(base.poiseDamage * 0.72),
       range: Number((base.range * 0.75).toFixed(3)),
@@ -218,36 +347,94 @@ export function getPlayerAttackSpec(
     };
   }
   if (weaponId === 'dagger') {
-    // Dao Găm: same base speed as dual blades (1.6x), optional 1.6x dodge buff, 1/2 sword range, base damage preserved, slightly less stamina
+    // Dao Găm: 1.6x base speed + dodge buff, dash-through heavy (0 stamina on stunned target), rebalanced frontal dmg
     const effectiveSpeed = DAGGER_BASE_SPEED_MULT * Math.max(1, speedBuffMult);
     const speedScale = 1 / effectiveSpeed;
+    const buffScale = 1 / Math.max(1, speedBuffMult);
+    if (actionKey === 'heavy' || actionKey === 'heavy_2') {
+      return {
+        ...base,
+        staminaCost: actionKey === 'heavy' ? 22 : 24,
+        duration: Number(((actionKey === 'heavy' ? 0.48 : 0.52) * buffScale).toFixed(3)),
+        windupEnd: Number(((actionKey === 'heavy' ? 0.12 : 0.14) * buffScale).toFixed(3)),
+        activeEnd: Number(((actionKey === 'heavy' ? 0.30 : 0.32) * buffScale).toFixed(3)),
+        damage: actionKey === 'heavy' ? 42 : 46,
+        poiseDamage: actionKey === 'heavy' ? 38 : 42,
+        range: actionKey === 'heavy' ? 2.35 : 2.45,
+        arcCos: -0.35,
+        lungeSpeed: actionKey === 'heavy' ? 16.4 : 14.5,
+      };
+    }
     return {
       ...base,
       staminaCost: Math.max(8, Math.round(base.staminaCost * DAGGER_STAMINA_COST_MULT)),
       duration: Number((base.duration * speedScale).toFixed(3)),
       windupEnd: Number((base.windupEnd * speedScale).toFixed(3)),
       activeEnd: Number((base.activeEnd * speedScale).toFixed(3)),
-      damage: base.damage,
-      poiseDamage: base.poiseDamage,
+      damage: actionKey === 'jump_slam' ? 38 : Math.round(base.damage * 0.62),
+      poiseDamage: Math.round(base.poiseDamage * 0.72),
       range: Number((base.range * DAGGER_RANGE_MULT).toFixed(3)),
       lungeSpeed: Number((base.lungeSpeed * 1.15).toFixed(2)),
     };
   }
   if (weaponId === 'greathammer') {
-    // Búa Trảm: slower than sword, 2x stamina cost, light=34, heavy=76, jump=x3 (102)
-    const isHeavy = actionKey === 'heavy' || actionKey === 'heavy_2';
-    const isJump = actionKey === 'jump_slam';
+    // Búa Trảm: slower & 2x stamina, rebalanced forceful crushing heavy slam & high-impact lights
+    if (actionKey === 'heavy') {
+      return {
+        ...base,
+        staminaCost: 56,
+        duration: 1.12,
+        windupEnd: 0.44,
+        activeEnd: 0.68,
+        damage: 86,
+        poiseDamage: 92,
+        range: 4.10,
+        arcCos: -0.25,
+        lungeSpeed: 6.4,
+      };
+    }
+    if (actionKey === 'heavy_2') {
+      return {
+        ...base,
+        staminaCost: 64,
+        duration: 1.16,
+        windupEnd: 0.42,
+        activeEnd: 0.68,
+        damage: 96,
+        poiseDamage: 104,
+        range: 4.25,
+        arcCos: -0.45,
+        lungeSpeed: 7.2,
+      };
+    }
+    if (actionKey === 'jump_slam') {
+      return {
+        ...base,
+        staminaCost: 36,
+        duration: 0.96,
+        windupEnd: 0.26,
+        activeEnd: 0.54,
+        damage: 98,
+        poiseDamage: 94,
+        range: 3.95,
+        arcCos: -0.20,
+        lungeSpeed: 8.2,
+      };
+    }
     return {
       ...base,
       staminaCost: base.staminaCost * 2,
       duration: Number((base.duration * 1.42).toFixed(3)),
       windupEnd: Number((base.windupEnd * 1.45).toFixed(3)),
       activeEnd: Number((base.activeEnd * 1.42).toFixed(3)),
-      damage: isJump ? 34 * 3 : isHeavy ? 76 : 34,
+      damage: Math.round(base.damage * 1.44),
       poiseDamage: Math.round(base.poiseDamage * 1.48),
       range: Number((base.range * 1.08).toFixed(3)),
       lungeSpeed: Number((base.lungeSpeed * 0.85).toFixed(2)),
     };
+  }
+  if (weaponId === 'spear') {
+    return SPEAR_ATTACK_SPECS[actionKey];
   }
   return base;
 }
@@ -1678,6 +1865,7 @@ export function createEnemyForWave(
     stealthCooldown: canStealth ? (tpl.isBoss ? 3.5 : 2.6) : 0,
     stealthAmbushPending: false,
     evasionChance: tpl.evasionChance ?? 0,
+    slowTimer: 0,
   };
 }
 
@@ -1922,6 +2110,66 @@ export function tickEnemyStealth(
     return { expiredThisTick: true };
   }
   return { expiredThisTick: false };
+}
+
+export type EnemyProjectileElement = 'fire' | 'magma' | 'frost' | 'poison';
+
+export function resolveEnemyProjectileElement(
+  archetype: EnemyArchetype | undefined,
+  attackType: EnemyAttackType,
+  chapterIndex = 0,
+): EnemyProjectileElement {
+  if (attackType === 'kaelgor_magma_eruption' || archetype === 'boss_kaelgor') {
+    return 'magma';
+  }
+  if (archetype === 'miniboss_cinder_witch' || archetype === 'pyromancer' || attackType === 'ember_orb') {
+    return 'fire';
+  }
+  if (archetype === 'miniboss_mire_hag') {
+    return 'poison';
+  }
+  if (archetype === 'boss_veldris') {
+    return 'frost';
+  }
+  if (chapterIndex === 1) return 'frost';
+  if (chapterIndex === 2) return 'magma';
+  if (chapterIndex === 4) return 'poison';
+  return 'fire';
+}
+
+export function getEnemyTimeScale(enemy: Pick<EnemyState, 'slowTimer'>): number {
+  return enemy.slowTimer > 0 ? SPEAR_SLOW_SPEED_MULT : 1.0;
+}
+
+export function tickEnemySlow(enemy: EnemyState, dt: number): void {
+  if (enemy.slowTimer > 0) {
+    enemy.slowTimer = Math.max(0, enemy.slowTimer - Math.max(0, dt));
+  }
+}
+
+export function applySpearHeavyPhase1Hit(
+  enemy: EnemyState,
+  stunDuration = SPEAR_HEAVY_STUN_SEC,
+): boolean {
+  if (enemy.action === 'dying' || enemy.action === 'dead') {
+    return false;
+  }
+  enemy.action = 'stance_broken';
+  enemy.actionTimer = 0;
+  enemy.actionDuration = stunDuration;
+  enemy.shieldRaised = false;
+  return true;
+}
+
+export function applySpearHeavySlowHit(
+  enemy: EnemyState,
+  slowDuration = SPEAR_HEAVY_SLOW_SEC,
+): boolean {
+  if (enemy.action === 'dying' || enemy.action === 'dead') {
+    return false;
+  }
+  enemy.slowTimer = Math.max(enemy.slowTimer, slowDuration);
+  return true;
 }
 
 export function isAttackerBehindPlayer(

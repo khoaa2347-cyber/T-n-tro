@@ -29,6 +29,8 @@ import {
   applyGrabThrowToPlayer,
   applyParryPoiseToEnemy,
   applyPlayerHitToEnemy,
+  applySpearHeavyPhase1Hit,
+  applySpearHeavySlowHit,
   applyStunToPlayer,
   BOSS_CLASH_FAIL_DAMAGE,
   BOSS_CLASH_QTE_CHANCE,
@@ -71,6 +73,7 @@ import {
   getEffectivePlayerMoveSpeedMultiplier,
   getEffectiveWeaponAttackSpeedMult,
   getEnemyMaxPoise,
+  getEnemyTimeScale,
   getPlayerAttackSpec,
   getPlayerMoveSpeedMultiplier,
   HORIZONTAL_SWEEP_ATTACKS,
@@ -94,14 +97,19 @@ import {
   QTE_SUCCESS_BOSS_STUN,
   QTE_SUCCESS_CLASH_STUN,
   recordDaggerDodgeSuccess,
+  resolveEnemyProjectileElement,
   resolveIncomingPlayerHit,
   shouldTriggerPhase2BossClash,
   SHURIKEN_DAMAGE,
   SHURIKEN_SPEED,
+  SPEAR_HEAVY_SLOW_SEC,
+  SPEAR_HEAVY_STUN_SEC,
+  SPEAR_SLOW_SPEED_MULT,
   STAMINA_WARNING_DURATION,
   STEALTH_COOLDOWN_SEC,
   STEALTH_DURATION_SEC,
   STEALTH_PARRY_STUN_SEC,
+  tickEnemySlow,
   tickEnemyStealth,
   tickQteState,
   triggerStaminaWarning,
@@ -123,6 +131,7 @@ import {
   equipWeaponInProfile,
   purchaseWeaponInProfile,
   sanitizeShopProfile,
+  SPEAR_PRICE,
   WEAPON_CATALOG,
   WEAPON_ORDER,
 } from './weaponShop';
@@ -288,8 +297,8 @@ test('player 6-hit light combo and 2 heavy attacks produce distinct multi-joint 
   assert.ok(p5.slashRotZ > 0 && p5.chestYaw < 0.8);
   // Light 6 leaps overhead vertically
   assert.ok(Math.abs(p6.slashRotZ - Math.PI / 2) < 0.01 && p6.slashScale > 1.2);
-  // Heavy slam uses vertical slash plane and Heavy 2 executes wide spinning cleave
-  assert.ok(Math.abs(pH.slashRotZ - Math.PI / 2) < 0.01);
+  // Sword Heavy performs crouched 360 horizontal spin and Heavy 2 executes wide spinning cleave
+  assert.ok(pH.pelvisYOffset < -0.1 && pH.pelvisYaw > 1.5 && pH.snapSpin && Math.abs(pH.slashRotZ) < 0.1);
   assert.ok(pH2.pelvisYaw > 1.5 && pH2.snapSpin && pH2.slashScale > 1.3);
 });
 
@@ -1033,7 +1042,7 @@ test('dual blades, greathammer, and bow match exact speed, damage, stamina, rang
   assert.ok(dualJump.damage < swordJump.damage);
   assert.equal(canWeaponJumpAttack('dual_blades'), true);
 
-  // 2. Búa Trảm: slower than sword, 2x stamina, light=34, heavy=76, jump=x3 (102)
+  // 2. Búa Trảm: slower than sword, 2x stamina, rebalanced damage (light=40, heavy=86, jump=98)
   const hammerL1 = getPlayerAttackSpec('greathammer', 'light_1');
   const hammerH1 = getPlayerAttackSpec('greathammer', 'heavy');
   const hammerJump = getPlayerAttackSpec('greathammer', 'jump_slam');
@@ -1041,9 +1050,9 @@ test('dual blades, greathammer, and bow match exact speed, damage, stamina, rang
   assert.equal(hammerL1.staminaCost, swordL1.staminaCost * 2);
   assert.equal(hammerH1.staminaCost, PLAYER_ATTACKS.heavy.staminaCost * 2);
   assert.equal(hammerJump.staminaCost, swordJump.staminaCost * 2);
-  assert.equal(hammerL1.damage, 34);
-  assert.equal(hammerH1.damage, 76);
-  assert.equal(hammerJump.damage, 34 * 3);
+  assert.equal(hammerL1.damage, 40);
+  assert.equal(hammerH1.damage, 86);
+  assert.equal(hammerJump.damage, 98);
 
   // 3. Cung: 25-110 charge over 0..3s, light stamina == sword, +20% speed, NO jump attack, heavy 3x stamina
   assert.equal(BOW_LIGHT_STAMINA_COST, COSTS.light);
@@ -1502,17 +1511,19 @@ test('Dao Găm (dagger) costs 26000, matches dual_blades speed with half sword r
   assert.equal(profile.equippedWeapon, 'dagger');
   assert.equal(sanitizeShopProfile(profile).equippedWeapon, 'dagger');
 
-  // 2. Attack spec: base speed = dual_blades (1.6x), half sword range, preserved damage & poise, lower stamina cost
+  // 2. Attack spec: base speed = dual_blades (1.6x), half sword range, rebalanced frontal light damage, lower stamina cost
   assert.equal(DAGGER_BASE_SPEED_MULT, 1.6);
   assert.equal(DAGGER_RANGE_MULT, 0.5);
   assert.equal(DAGGER_STAMINA_COST_MULT, 0.8);
   const swordSpec = getPlayerAttackSpec('sword', 'light_1');
   const dualSpec = getPlayerAttackSpec('dual_blades', 'light_1');
   const daggerSpec = getPlayerAttackSpec('dagger', 'light_1');
+  const daggerHeavy = getPlayerAttackSpec('dagger', 'heavy');
   assert.equal(daggerSpec.duration, dualSpec.duration);
   assert.equal(daggerSpec.range, Number((swordSpec.range * 0.5).toFixed(3)));
-  assert.equal(daggerSpec.damage, swordSpec.damage);
-  assert.equal(daggerSpec.poiseDamage, swordSpec.poiseDamage);
+  assert.equal(daggerSpec.damage, Math.round(swordSpec.damage * 0.62));
+  assert.ok(daggerHeavy.lungeSpeed > 14 && daggerHeavy.arcCos < 0);
+  assert.equal(daggerSpec.poiseDamage, Math.round(swordSpec.poiseDamage * 0.72));
   assert.ok(daggerSpec.staminaCost < swordSpec.staminaCost);
 
   // Buffed dagger (1.6x extra attack speed)
@@ -1732,7 +1743,7 @@ test('Gem reward bounds (3-5 Boss, 10-25 Solo Win) and ShopProfile skin/gem sani
 test('every weapon type has distinct guard and parry-success animations and enemy shieldRaised matches player shield alignment', async () => {
   const { WEAPON_SKIN_CATALOG, WEAPON_SKIN_ORDER } = await import('./weaponShop');
   const stats = createInitialPlayerStats();
-  const weapons = ['sword', 'greathammer', 'dual_blades', 'dagger', 'bow'] as const;
+  const weapons = ['sword', 'greathammer', 'dual_blades', 'dagger', 'bow', 'spear'] as const;
 
   const guardPoses: Record<string, ReturnType<typeof computePlayerPose>> = {};
   const parryPoses: Record<string, ReturnType<typeof computePlayerPose>> = {};
@@ -1765,12 +1776,14 @@ test('every weapon type has distinct guard and parry-success animations and enem
   assert.ok(guardPoses.dual_blades.lShoulderY > -0.6 && guardPoses.dual_blades.rShoulderY > 0.3);
   assert.ok(guardPoses.dagger.pelvisYOffset < guardPoses.sword.pelvisYOffset - 0.04);
   assert.ok(guardPoses.bow.lWristZ > 0.35);
+  assert.ok(guardPoses.spear.lShoulderX < -0.9 && guardPoses.spear.rShoulderX < -0.6);
 
   // Distinct parry flicks
   assert.ok(parryPoses.greathammer.chestYaw < -0.15);
   assert.equal(parryPoses.dual_blades.slashVisible, true);
   assert.equal(parryPoses.dagger.slashVisible, true);
   assert.ok(parryPoses.bow.lShoulderY > guardPoses.bow.lShoulderY + 0.3);
+  assert.equal(parryPoses.spear.slashVisible, true);
 
   // Enemy shieldRaised matches player's flat upright forward shield orientation
   const playerSwordGuard = guardPoses.sword;
@@ -1801,5 +1814,95 @@ test('every weapon type has distinct guard and parry-success animations and enem
     assert.ok((rig.weaponVfxAnchors?.length ?? 0) >= 2, `${skinId} should have >= 2 VFX anchors`);
   }
 });
+
+test('Spear (30000 pts) thrust/sweep/2-phase heavy (0.5s stun -> 3s slow), reworked heavy animations, and elemental orb classification work cleanly', () => {
+  // 1. Shop & Persistence check for Spear
+  assert.equal(SPEAR_PRICE, 30000);
+  assert.ok(WEAPON_ORDER.includes('spear'));
+  assert.equal(WEAPON_CATALOG.spear.price, 30000);
+  const rich = addPointsToShopProfile(createDefaultShopProfile(), 30000);
+  const buySpear = purchaseWeaponInProfile(rich, 'spear');
+  assert.equal(buySpear.ok, true);
+  assert.equal(buySpear.profile.points, 0);
+  const equipSpear = equipWeaponInProfile(buySpear.profile, 'spear');
+  assert.equal(equipSpear.ok, true);
+  assert.equal(sanitizeShopProfile(equipSpear.profile).equippedWeapon, 'spear');
+
+  // 2. Spear attack specs & 2-phase heavy (0.5s stun -> 3.0s slow)
+  const spL1 = getPlayerAttackSpec('spear', 'light_1');
+  const spL2 = getPlayerAttackSpec('spear', 'light_2');
+  const spH1 = getPlayerAttackSpec('spear', 'heavy');
+  const spH2 = getPlayerAttackSpec('spear', 'heavy_2');
+  assert.ok(spL1.range >= 3.6 && spL1.arcCos > spL2.arcCos, 'Thrust has tighter arc & long reach than sweep');
+  assert.ok(spH1.lungeSpeed > 10 && spH2.arcCos < -0.5);
+
+  const enemy = createEnemyForWave('sp_target', 'hollow', 0, -6);
+  assert.equal(enemy.slowTimer, 0);
+  assert.equal(getEnemyTimeScale(enemy), 1);
+
+  assert.equal(applySpearHeavyPhase1Hit(enemy, SPEAR_HEAVY_STUN_SEC), true);
+  assert.equal(enemy.action, 'stance_broken');
+  assert.equal(enemy.actionDuration, 0.5);
+
+  applySpearHeavySlowHit(enemy, SPEAR_HEAVY_SLOW_SEC);
+  assert.equal(enemy.slowTimer, 3.0);
+  assert.equal(getEnemyTimeScale(enemy), SPEAR_SLOW_SPEED_MULT);
+  tickEnemySlow(enemy, 1.5);
+  assert.equal(enemy.slowTimer, 1.5);
+  tickEnemySlow(enemy, 2.0);
+  assert.equal(enemy.slowTimer, 0);
+  assert.equal(getEnemyTimeScale(enemy), 1);
+
+  // 3. Spear rig instantiates cleanly without shield and with secondary slash trail ready
+  const dummyTex = new THREE.Texture() as unknown as THREE.CanvasTexture;
+  const spearRig = createPlayerKnightRig(dummyTex, dummyTex, 'spear');
+  assert.ok(spearRig.weaponPivot.children.length >= 6);
+  assert.ok(spearRig.secondarySlashTrailMesh instanceof THREE.Mesh);
+
+  // 4. Reworked melee heavy poses across weapons (+ Bow backstep intact)
+  const p = createInitialPlayerStats();
+  const pose = createDefaultPose();
+
+  // Sword heavy: crouched bent-knee 360 horizontal spin
+  p.action = 'heavy';
+  p.actionDuration = getPlayerAttackSpec('sword', 'heavy').duration;
+  p.actionTimer = p.actionDuration * 0.45;
+  const swordHeavyPose = { ...computePlayerPose(p, 0, 0, 1.0, pose, 0, 0, 'sword') };
+  assert.ok(swordHeavyPose.pelvisYOffset < -0.15 && Math.abs(swordHeavyPose.pelvisYaw) > 1.0 && swordHeavyPose.snapSpin);
+  assert.equal(swordHeavyPose.slashVisible, true);
+
+  // Dual Blades heavy: giant X-slash with BOTH slash trails active
+  p.actionDuration = getPlayerAttackSpec('dual_blades', 'heavy').duration;
+  p.actionTimer = p.actionDuration * 0.48;
+  const dualHeavyPose = { ...computePlayerPose(p, 0, 0, 1.0, pose, 0, 0, 'dual_blades') };
+  assert.equal(dualHeavyPose.slashVisible, true);
+  assert.equal(dualHeavyPose.slash2Visible, true);
+
+  // Greathammer heavy: forceful overhead downward slam
+  p.actionDuration = getPlayerAttackSpec('greathammer', 'heavy').duration;
+  p.actionTimer = p.actionDuration * 0.60;
+  const hammerHeavyPose = { ...computePlayerPose(p, 0, 0, 1.0, pose, 0, 0, 'greathammer') };
+  assert.ok(hammerHeavyPose.chestPitch > 0.4 && hammerHeavyPose.slashVisible);
+
+  // Dagger heavy: low dash-through slash
+  p.actionDuration = getPlayerAttackSpec('dagger', 'heavy').duration;
+  p.actionTimer = p.actionDuration * 0.45;
+  const daggerHeavyPose = { ...computePlayerPose(p, 0, 0, 1.0, pose, 0, 0, 'dagger') };
+  assert.ok(daggerHeavyPose.pelvisYOffset < -0.1 && daggerHeavyPose.chestPitch > 0.35 && daggerHeavyPose.slashVisible);
+
+  // Spear heavy_2: airborne 360 spin plunge slam
+  p.action = 'heavy_2';
+  p.actionDuration = spH2.duration;
+  p.actionTimer = spH2.duration * 0.45;
+  const spearAirPose = { ...computePlayerPose(p, 0, 0, 1.0, pose, 0, 0, 'spear') };
+  assert.ok(spearAirPose.pelvisYOffset > 0.7 && Math.abs(spearAirPose.pelvisYaw) > 1.2 && spearAirPose.snapSpin);
+
+  // 5. Elemental enemy orb resolution
+  assert.equal(resolveEnemyProjectileElement('boss_kaelgor', 'kaelgor_magma_eruption', 2), 'magma');
+  assert.equal(resolveEnemyProjectileElement('boss_veldris', 'frost_barrage', 1), 'frost');
+  assert.equal(resolveEnemyProjectileElement('miniboss_mire_hag', 'frost_barrage', 4), 'poison');
+  assert.equal(resolveEnemyProjectileElement('pyromancer', 'ember_orb', 0), 'fire');
+});
+
 
 

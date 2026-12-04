@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { isCapacitorNative } from '../utils/nativeRuntime';
 import {
   applyServiceWorkerAndCacheUpdate,
   buildAutoUpdatedAppLink,
@@ -100,6 +101,9 @@ export function usePWAInstall(options?: { enableAutoSync?: boolean }) {
 
   const applyUpdate = useCallback(
     async (targetVer?: string | null) => {
+      if (isCapacitorNative()) {
+        return;
+      }
       const target = targetVer ?? latestVersion;
       if (updateSource === 'ai-studio-live') {
         const liveHref = buildAutoUpdatedAppLink({
@@ -145,8 +149,10 @@ export function usePWAInstall(options?: { enableAutoSync?: boolean }) {
       let updateDetected = false;
       let detectedSource: 'same-origin' | 'ai-studio-live' | null = null;
 
+      const runningNative = isCapacitorNative();
       try {
         if (
+          !runningNative &&
           typeof navigator !== 'undefined' &&
           'serviceWorker' in navigator &&
           !isStandaloneFileProtocol(window.location.protocol)
@@ -209,6 +215,7 @@ export function usePWAInstall(options?: { enableAutoSync?: boolean }) {
       } finally {
         setLatestVersion(resolvedVersion);
         if (
+          !runningNative &&
           typeof window !== 'undefined' &&
           !isStandaloneFileProtocol(window.location.protocol)
         ) {
@@ -221,9 +228,9 @@ export function usePWAInstall(options?: { enableAutoSync?: boolean }) {
             }
           }
         }
-        setHasUpdate(updateDetected);
-        setUpdateSource(detectedSource);
-        if (updateDetected) {
+        setHasUpdate(runningNative ? false : updateDetected);
+        setUpdateSource(runningNative ? null : detectedSource);
+        if (!runningNative && updateDetected) {
           setUpdateReady(true);
         }
         setCheckingUpdate(false);
@@ -377,6 +384,7 @@ export function usePWAInstall(options?: { enableAutoSync?: boolean }) {
     isInstallable: Boolean(deferredPrompt),
     isInstalled,
     isIOS,
+    isNativeAndroid: isCapacitorNative(),
     isOfflineFile,
     isConnectedToLiveAiStudio,
     currentVersion: CURRENT_BUILD_VERSION,

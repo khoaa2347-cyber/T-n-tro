@@ -27,6 +27,8 @@ export interface ArticulatedActorRig {
   contactShadowMesh?: THREE.Mesh;
   slashTrailMesh: THREE.Mesh;
   slashTrailMat: THREE.MeshBasicMaterial;
+  secondarySlashTrailMesh?: THREE.Mesh;
+  secondarySlashTrailMat?: THREE.MeshBasicMaterial;
   weaponGlowMat?: THREE.MeshStandardMaterial;
   weaponSkinId?: WeaponSkinId | null;
   weaponVfxAnchors?: THREE.Object3D[];
@@ -846,6 +848,8 @@ function buildJointedSkeleton(spec: JointedBodySpec): {
   rightAnklePivot: THREE.Group;
   slashTrailMesh: THREE.Mesh;
   slashTrailMat: THREE.MeshBasicMaterial;
+  secondarySlashTrailMesh: THREE.Mesh;
+  secondarySlashTrailMat: THREE.MeshBasicMaterial;
 } {
   const s = spec.scale;
   const w = spec.limbThickness;
@@ -1058,6 +1062,13 @@ function buildJointedSkeleton(spec: JointedBodySpec): {
     spec.slashColor,
     spec.weaponSkinId ?? null,
   );
+  const secondarySlash = createSlashTrail(
+    chestPivot,
+    spec.slashRadius * 0.55,
+    spec.slashRadius,
+    spec.slashColor,
+    spec.weaponSkinId ?? null,
+  );
 
   return {
     root,
@@ -1078,6 +1089,8 @@ function buildJointedSkeleton(spec: JointedBodySpec): {
     rightAnklePivot: rightLeg.anklePivot,
     slashTrailMesh: slash.mesh,
     slashTrailMat: slash.mat,
+    secondarySlashTrailMesh: secondarySlash.mesh,
+    secondarySlashTrailMat: secondarySlash.mat,
   };
 }
 
@@ -1179,9 +1192,11 @@ export function createPlayerKnightRig(
                               ? 0xcbd6eb
                               : weaponId === 'greathammer'
                                 ? 0x7b838e
-                                : weaponId === 'bow'
-                                  ? 0x8ad96b
-                                  : 0xcdd5de,
+                                : weaponId === 'spear'
+                                  ? 0xd9e8ff
+                                  : weaponId === 'bow'
+                                    ? 0x8ad96b
+                                    : 0xcdd5de,
     metalness:
       effectiveSkin === 'gold_sword'
         ? 0.96
@@ -1235,9 +1250,11 @@ export function createPlayerKnightRig(
                             ? 0x3a0e0c
                             : weaponId === 'dagger'
                               ? 0x261242
-                              : weaponId === 'bow'
-                                ? 0x183d10
-                                : 0x000000,
+                              : weaponId === 'spear'
+                                ? 0x163856
+                                : weaponId === 'bow'
+                                  ? 0x183d10
+                                  : 0x000000,
     emissiveIntensity:
       effectiveSkin === 'gold_sword'
         ? 0.55
@@ -1262,9 +1279,11 @@ export function createPlayerKnightRig(
                           ? 0.35
                           : weaponId === 'dagger'
                             ? 0.38
-                            : weaponId === 'bow'
-                              ? 0.4
-                              : 0,
+                            : weaponId === 'spear'
+                              ? 0.40
+                              : weaponId === 'bow'
+                                ? 0.4
+                                : 0,
   });
 
   const slashColor =
@@ -1276,9 +1295,11 @@ export function createPlayerKnightRig(
           ? 0xb57aff
           : weaponId === 'greathammer'
             ? 0xffaa38
-            : weaponId === 'bow'
-              ? 0x9aff68
-              : 0xffd280;
+            : weaponId === 'spear'
+              ? 0x6cd8ff
+              : weaponId === 'bow'
+                ? 0x9aff68
+                : 0xffd280;
   const slashRadius =
     weaponId === 'dual_blades'
       ? 1.28
@@ -1286,9 +1307,11 @@ export function createPlayerKnightRig(
         ? 0.98
         : weaponId === 'greathammer'
           ? 1.92
-          : effectiveSkin === 'dark_moon_greatsword'
+          : weaponId === 'spear'
             ? 1.82
-            : 1.65;
+            : effectiveSkin === 'dark_moon_greatsword'
+              ? 1.82
+              : 1.65;
 
   const skel = buildJointedSkeleton({
     scale: 1,
@@ -2025,6 +2048,62 @@ export function createPlayerKnightRig(
       backSpike.rotation.x = -Math.PI / 2;
       backSpike.position.set(0, 1.24, -0.40);
       skel.weaponPivot.add(backSpike);
+    }
+  } else if (weaponId === 'spear') {
+    // Trường Thương Thánh Điện: Long iron-banded Sanctum War Spear with counterweight pommel and leaf-blade spearhead
+    const shaft = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.022, 0.026, 2.15, 8),
+      jointMetal,
+    );
+    shaft.position.y = 0.68;
+    shaft.castShadow = true;
+    skel.weaponPivot.add(shaft);
+
+    for (const bandY of [-0.06, 0.36, 1.48, 1.62]) {
+      const band = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.029, 0.029, 0.06, 8),
+        bronzeTrim,
+      );
+      band.position.y = bandY;
+      skel.weaponPivot.add(band);
+    }
+
+    const buttCap = new THREE.Mesh(new THREE.ConeGeometry(0.032, 0.14, 6), bronzeTrim);
+    buttCap.rotation.x = Math.PI;
+    buttCap.position.y = -0.46;
+    skel.weaponPivot.add(buttCap);
+
+    // Winged cross-lug below spearhead
+    const lug = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.038, 0.045), bronzeTrim);
+    lug.position.y = 1.72;
+    skel.weaponPivot.add(lug);
+
+    // Leaf-shaped steel spearhead
+    const spearHead = new THREE.Mesh(createSwordGeometry(0.56, 0.092), bladeMat);
+    spearHead.position.y = 1.74;
+    spearHead.castShadow = true;
+    skel.weaponPivot.add(spearHead);
+
+    const spearAura = new THREE.Mesh(
+      createSwordGeometry(0.62, 0.125),
+      new THREE.MeshBasicMaterial({
+        color: 0x6cd8ff,
+        transparent: true,
+        opacity: 0.16,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      }),
+    );
+    spearAura.position.y = 1.73;
+    skel.weaponPivot.add(spearAura);
+    weaponAuraMeshes.push(spearAura);
+
+    for (const yOff of [1.86, 2.22]) {
+      const anchor = new THREE.Object3D();
+      anchor.position.set(0, yOff, 0);
+      skel.weaponPivot.add(anchor);
+      weaponVfxAnchors.push(anchor);
     }
   } else {
     // Cung Săn Cổ Thụ: Recurve Warbow on Left Wrist + Quiver on Back + Ready Arrow in Right Hand

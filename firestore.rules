@@ -31,7 +31,7 @@ service cloud.firestore {
     }
 
     function isValidWeaponId(w) {
-      return w is string && w in ['sword', 'dual_blades', 'greathammer', 'bow', 'dagger'];
+      return w is string && w in ['sword', 'dual_blades', 'greathammer', 'bow', 'dagger', 'spear'];
     }
 
     function isValidUserPrivateProfile(data, userId) {

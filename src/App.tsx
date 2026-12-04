@@ -50,6 +50,7 @@ import {
   type ShopProfile,
   WEAPON_CATALOG,
 } from './game/weaponShop';
+import { isCapacitorNative } from './utils/nativeRuntime';
 import { useOnlineStatus } from './hooks/usePWAInstall';
 import {
   claimBossDefeatGems,
@@ -175,7 +176,7 @@ export default function App() {
   const isFullscreen = computeEffectiveFullscreen(
     nativeFullscreen,
     iosImmersiveFullscreen,
-    isStandalonePwa(),
+    isStandalonePwa() || isCapacitorNative(),
   );
   const [shopOpen, setShopOpen] = useState(false);
   const [bestiaryOpen, setBestiaryOpen] = useState(false);
@@ -1198,6 +1199,52 @@ export default function App() {
       engineRef.current?.setPaused(false);
     }
   }, []);
+
+  // Support Android hardware back gesture/button dispatched from MainActivity.java
+  useEffect(() => {
+    const onAndroidBack = () => {
+      if (settingsOpen) {
+        handleCloseSettings();
+        return;
+      }
+      if (shopOpen) {
+        setShopOpen(false);
+        return;
+      }
+      if (bestiaryOpen) {
+        setBestiaryOpen(false);
+        return;
+      }
+      if (accountOpen) {
+        setAccountOpen(false);
+        return;
+      }
+      if (friendsOpen) {
+        setFriendsOpen(false);
+        return;
+      }
+      if (soloOpen) {
+        setSoloOpen(false);
+        return;
+      }
+      if (hud.screen === 'playing') {
+        engineRef.current?.setPaused(true);
+      } else if (hud.screen === 'paused') {
+        engineRef.current?.setPaused(false);
+      }
+    };
+    window.addEventListener('android-back-button', onAndroidBack);
+    return () => window.removeEventListener('android-back-button', onAndroidBack);
+  }, [
+    settingsOpen,
+    shopOpen,
+    bestiaryOpen,
+    accountOpen,
+    friendsOpen,
+    soloOpen,
+    hud.screen,
+    handleCloseSettings,
+  ]);
 
   const handleChangeHudLayout = useCallback((next: HudLayoutSettings) => {
     setHudLayout(next);
