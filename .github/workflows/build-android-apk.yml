@@ -33,13 +33,20 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install Android SDK Platform 36
+      - name: Prepare Android SDK directory permissions
         run: |
-          yes | sdkmanager --licenses || true
-          sdkmanager "platforms;android-36" "build-tools;36.0.0"
+          if [ -d /usr/local/lib/android/sdk ]; then
+            sudo chown -R "$USER:$USER" /usr/local/lib/android/sdk
+          fi
+
+      - name: Setup Android SDK
+        id: setup-android
+        uses: android-actions/setup-android@v4
+        with:
+          packages: |
+            platform-tools
+            platforms;android-36
+            build-tools;36.0.0
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
