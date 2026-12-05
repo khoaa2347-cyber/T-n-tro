@@ -35,25 +35,58 @@ jobs:
 
       - name: Configure Android SDK
         run: |
-          SDK_DIR="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "Using Android SDK at: $SDK_DIR"
+          if [ ! -d "$SDK_DIR" ]; then
+            echo "::error::Android SDK directory not found at $SDK_DIR"
+            exit 1
+          fi
           echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK_DIR" >> "$GITHUB_ENV"
           echo "sdk.dir=$SDK_DIR" > android/local.properties
           sudo mkdir -p "$SDK_DIR/licenses"
-          sudo chmod -R 777 "$SDK_DIR/licenses"
-          SDKMANAGER=$(find "$SDK_DIR/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -n 1 || true)
-          if [ -n "$SDKMANAGER" ]; then
-            yes | sudo -E "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
-            if [ ! -d "$SDK_DIR/platforms/android-36" ] || [ ! -d "$SDK_DIR/build-tools/36.0.0" ]; then
-              sudo -E "$SDKMANAGER" "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+          sudo chmod -R a+rwX "$SDK_DIR/licenses"
+
+          SDKMANAGER=$(find "$SDK_DIR/cmdline-tools" -name sdkmanager -type f 2>/dev/null | sort -r | head -n 1 || true)
+          if [ -z "$SDKMANAGER" ]; then
+            echo "::warning::sdkmanager not found under $SDK_DIR/cmdline-tools"
+          else
+            echo "Found sdkmanager: $SDKMANAGER"
+            set +o pipefail
+            yes | sudo -E "$SDKMANAGER" --sdk_root="$SDK_DIR" --licenses > /dev/null 2>&1 || true
+            set -o pipefail
+
+            MISSING_PKGS=()
+            [ ! -d "$SDK_DIR/platform-tools" ] && MISSING_PKGS+=("platform-tools")
+            [ ! -d "$SDK_DIR/platforms/android-36" ] && MISSING_PKGS+=("platforms;android-36")
+            [ ! -d "$SDK_DIR/build-tools/36.0.0" ] && MISSING_PKGS+=("build-tools;36.0.0")
+            [ ! -d "$SDK_DIR/build-tools/35.0.0" ] && MISSING_PKGS+=("build-tools;35.0.0")
+
+            if [ "${#MISSING_PKGS[@]}" -gt 0 ]; then
+              echo "Installing missing SDK packages: ${MISSING_PKGS[*]}"
+              sudo -E "$SDKMANAGER" --sdk_root="$SDK_DIR" "${MISSING_PKGS[@]}"
             fi
+          fi
+
+          echo "Installed platforms:"
+          ls -1 "$SDK_DIR/platforms" 2>/dev/null || true
+          echo "Installed build-tools:"
+          ls -1 "$SDK_DIR/build-tools" 2>/dev/null || true
+
+          if [ ! -d "$SDK_DIR/platforms/android-36" ]; then
+            echo "::error::Required Android SDK platform android-36 is missing in $SDK_DIR/platforms"
+            exit 1
+          fi
+          if [ ! -d "$SDK_DIR/build-tools/36.0.0" ] || [ ! -d "$SDK_DIR/build-tools/35.0.0" ]; then
+            echo "::error::Required Android SDK build-tools (35.0.0 and 36.0.0) are missing in $SDK_DIR/build-tools"
+            exit 1
           fi
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
       - name: Install npm dependencies
-        run: npm install --no-audit --no-fund
+        run: npm install --legacy-peer-deps --no-audit --no-fund
 
       - name: Run TypeScript typecheck
         run: npm run lint
@@ -61,19 +94,23 @@ jobs:
       - name: Build web assets and sync Capacitor Android
         env:
           VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || '' }}
-        run: npm run android:sync
+        run: |
+          npm run android:sync
+          rm -rf android/app/src/main/assets/public/assets/aistudio
 
       - name: Build Android APK
         run: |
           chmod +x android/gradlew
           cd android
-          ./gradlew assembleDebug --no-daemon
+          ./gradlew assembleDebug --no-daemon --stacktrace
+          test -f app/build/outputs/apk/debug/app-debug.apk
 
       - name: Prepare APK output files
         run: |
           mkdir -p release-apk
           cp android/app/build/outputs/apk/debug/app-debug.apk release-apk/TanTroThanhDien.apk
           cp android/app/build/outputs/apk/debug/app-debug.apk "release-apk/TanTroThanhDien-build-${{ github.run_number }}.apk"
+          ls -lh release-apk/
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
@@ -97,4 +134,8 @@ jobs:
           files: |
             release-apk/TanTroThanhDien.apk
             release-apk/TanTroThanhDien-build-${{ github.run_number }}.apk
+          draft: false
+          prerelease: false
+          overwrite_files: true
+          make_latest: true
           fail_on_unmatched_files: true
