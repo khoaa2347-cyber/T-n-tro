@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Check,
+  ChevronDown,
+  ChevronUp,
   Coins,
   Copy,
   Gem,
@@ -8,7 +10,9 @@ import {
   LogIn,
   LogOut,
   Mail,
+  Server,
   Shield,
+  Smartphone,
   Sparkles,
   UserPlus,
   X,
@@ -20,13 +24,20 @@ import {
   WEAPON_SKIN_ORDER,
 } from '../game/weaponShop';
 import { signInWithGooglePopup, signOutFirebase } from '../firebase';
-import { isCapacitorNative } from '../utils/nativeRuntime';
 import {
+  isCapacitorNative,
+  readCustomNativeServerUrl,
+  sanitizeCustomServerUrl,
+  writeCustomNativeServerUrl,
+} from '../utils/nativeRuntime';
+import {
+  isUsingLocalDeviceAccounts,
   loginAccountWithCode,
   loginAccountWithPassword,
   logoutAccount,
   registerAccountWithCode,
   sendEmailVerificationCode,
+  setMemorySessionToken,
   syncFirebaseGoogleLogin,
   type SafeSelfUser,
 } from '../services/apiClient';
@@ -59,7 +70,28 @@ export const AccountModal: React.FC<AccountModalProps> = ({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copiedTag, setCopiedTag] = useState(false);
+  const isNativeApp = isCapacitorNative();
+  const [serverPanelOpen, setServerPanelOpen] = useState(false);
+  const [activeServerUrl, setActiveServerUrl] = useState(() =>
+    isNativeApp ? readCustomNativeServerUrl() : '',
+  );
+  const [serverUrlInput, setServerUrlInput] = useState(() =>
+    isNativeApp ? readCustomNativeServerUrl() : '',
+  );
+  const [serverFeedback, setServerFeedback] = useState<{
+    type: 'ok' | 'err';
+    text: string;
+  } | null>(null);
   const otpBannerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (open && isNativeApp) {
+      const saved = readCustomNativeServerUrl();
+      setActiveServerUrl(saved);
+      setServerUrlInput(saved);
+      setServerFeedback(null);
+    }
+  }, [open, isNativeApp]);
 
   useEffect(() => {
     if (codeSentInfo && otpBannerRef.current) {
@@ -94,7 +126,12 @@ export const AccountModal: React.FC<AccountModalProps> = ({
     try {
       const res = await sendEmailVerificationCode(cleanEmail, purpose);
       setOtpPurposeSent(purpose);
-      if (res.sentViaSmtp) {
+      if (res.isLocalDeviceMode && res.previewCode) {
+        setPreviewOtp(res.previewCode);
+        setCodeSentInfo(
+          'Chế độ tài khoản trên máy (APK) — dùng mã OTP 6 số bên dưới để xác thực ngay.',
+        );
+      } else if (res.sentViaSmtp) {
         setCodeSentInfo(
           `Đã gửi mã OTP 6 số tới ${res.email}. Kiểm tra hộp thư đến hoặc thư rác.`,
         );
@@ -118,7 +155,8 @@ export const AccountModal: React.FC<AccountModalProps> = ({
   const handleLoginWithCode = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    if (!email.trim() || !code.trim()) {
+    const cleanCode = code.replace(/\s+/g, '');
+    if (!email.trim() || !/^\d{6}$/.test(cleanCode)) {
       setError('Vui lòng nhập đầy đủ Email và mã xác thực 6 số.');
       return;
     }
@@ -126,7 +164,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
     try {
       const loggedIn = await loginAccountWithCode({
         email: email.trim(),
-        code: code.trim(),
+        code: cleanCode,
         displayName: displayName.trim() || undefined,
       });
       await signOutFirebase();
@@ -177,7 +215,8 @@ export const AccountModal: React.FC<AccountModalProps> = ({
       setError('Vui lòng nhập email hợp lệ.');
       return;
     }
-    if (!/^\d{6}$/.test(code.trim())) {
+    const cleanCode = code.replace(/\s+/g, '');
+    if (!/^\d{6}$/.test(cleanCode)) {
       setError('Vui lòng bấm "Gửi Mã" và nhập đúng mã xác thực 6 chữ số.');
       return;
     }
@@ -189,7 +228,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
     try {
       const created = await registerAccountWithCode({
         email: email.trim(),
-        code: code.trim(),
+        code: cleanCode,
         displayName: displayName.trim(),
         password,
       });
@@ -249,6 +288,124 @@ export const AccountModal: React.FC<AccountModalProps> = ({
     } catch {
       // Clipboard blocked
     }
+  };
+
+  const handleApplyServerUrl = async (rawUrl: string) => {
+    setServerFeedback(null);
+    setError(null);
+    const prevUrl = activeServerUrl;
+    const check = sanitizeCustomServerUrl(rawUrl);
+    if (!check.ok) {
+      setServerFeedback({ type: 'err', text: check.error });
+      return;
+    }
+    const modeChanged = check.url !== prevUrl;
+    if (modeChanged) {
+      if (user) {
+        await logoutAccount().catch(() => {});
+      }
+      setMemorySessionToken(null);
+      resetOtpFeedback();
+      setCode('');
+      setPassword('');
+    }
+    const saved = writeCustomNativeServerUrl(check.url);
+    if (!saved.ok) {
+      setServerFeedback({ type: 'err', text: saved.error });
+      return;
+    }
+    setActiveServerUrl(saved.url);
+    setServerUrlInput(saved.url);
+    setServerFeedback({
+      type: 'ok',
+      text: saved.url
+        ? `Đã chuyển sang máy chủ Online: ${saved.url}`
+        : 'Đã chuyển về chế độ lưu tài khoản trên máy (Offline APK).',
+    });
+    if (modeChanged && user) {
+      onLoggedOut();
+    }
+  };
+
+  const renderNativeServerSettings = () => {
+    if (!isNativeApp) return null;
+    const localMode = isUsingLocalDeviceAccounts();
+    return (
+      <div className="pt-2.5 border-t border-[#4a3c2d]">
+        <button
+          type="button"
+          data-testid="native-server-settings-toggle"
+          onClick={() => setServerPanelOpen((v) => !v)}
+          className="w-full min-h-[44px] px-3 py-2 rounded-sm border border-[#4a3c2d] bg-[#17121b] hover:border-[#8f6c3d] flex items-center justify-between gap-2 text-left cursor-pointer"
+        >
+          <span className="flex items-center gap-2 min-w-0 text-xs">
+            {localMode ? (
+              <Smartphone className="w-4 h-4 text-[#8fd4a0] shrink-0" />
+            ) : (
+              <Server className="w-4 h-4 text-[#8ad8ff] shrink-0" />
+            )}
+            <span className="truncate text-[#e6d8be] font-semibold">
+              Cài đặt máy chủ Online:{' '}
+              <span className={localMode ? 'text-[#9ee6af]' : 'text-[#9be8ff]'}>
+                {localMode ? 'Lưu trên máy (Offline APK)' : activeServerUrl}
+              </span>
+            </span>
+          </span>
+          {serverPanelOpen ? (
+            <ChevronUp className="w-4 h-4 text-[#b5a793] shrink-0" />
+          ) : (
+            <ChevronDown className="w-4 h-4 text-[#b5a793] shrink-0" />
+          )}
+        </button>
+
+        {serverPanelOpen && (
+          <div className="mt-2 rounded-sm border border-[#4a3c2d] bg-[#100d13] p-3 space-y-2.5 text-xs">
+            <p className="text-[#bfb199] leading-relaxed">
+              Mặc định APK lưu tài khoản an toàn ngay trên máy để đăng ký &amp; đăng nhập tức thì. Nếu bạn đã deploy máy chủ riêng, nhập link <code className="text-[#ffe29a]">https://...</code> để bật Bạn bè &amp; Solo 1vs1 qua mạng.
+            </p>
+            <input
+              type="url"
+              data-testid="native-server-url-input"
+              value={serverUrlInput}
+              onChange={(e) => setServerUrlInput(e.target.value)}
+              placeholder="https://ten-server-cua-ban.run.app"
+              className="w-full min-h-[44px] rounded-sm border border-[#594833] bg-[#0a080c] px-3 text-xs sm:text-sm text-[#f5e7ce]"
+            />
+            {serverFeedback && (
+              <div
+                className={`rounded-sm border px-2.5 py-2 leading-snug ${
+                  serverFeedback.type === 'ok'
+                    ? 'border-[#5a9e68] bg-[#122417] text-[#c7f5cf]'
+                    : 'border-[#c94a4a] bg-[#2e1315] text-[#ffbdbd]'
+                }`}
+              >
+                {serverFeedback.text}
+              </div>
+            )}
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                data-testid="native-server-save-btn"
+                disabled={busy}
+                onClick={() => void handleApplyServerUrl(serverUrlInput)}
+                className="min-h-[44px] px-3 rounded-sm border border-[#b5843b] bg-[#291b14] hover:bg-[#3a251a] text-[#ffe2a8] font-bold uppercase tracking-wide cursor-pointer disabled:opacity-60"
+              >
+                Lưu Máy Chủ
+              </button>
+              <button
+                type="button"
+                data-testid="native-server-local-btn"
+                disabled={busy}
+                onClick={() => void handleApplyServerUrl('')}
+                className="min-h-[44px] px-3 rounded-sm border border-[#5a9e68] bg-[#152b1b] hover:bg-[#1e3d26] text-[#d4fce0] font-bold uppercase tracking-wide cursor-pointer disabled:opacity-60"
+              >
+                Dùng Trên Máy
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    );
   };
 
   const renderOtpStatusBox = (purpose: 'login' | 'register') => {
@@ -456,6 +613,8 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                 Đăng Xuất
               </button>
             </div>
+
+            {renderNativeServerSettings()}
           </div>
         ) : (
           <div className="mt-4 [@media(max-height:520px)]:mt-2.5 space-y-3.5 [@media(max-height:520px)]:space-y-2">
@@ -556,9 +715,9 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                     data-testid="auth-otp-input"
                     type="text"
                     inputMode="numeric"
-                    maxLength={6}
+                    maxLength={8}
                     value={code}
-                    onChange={(e) => setCode(e.target.value)}
+                    onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
                     placeholder="Nhập 6 số (VD: 123456)"
                     className="w-full min-h-[44px] rounded-sm border border-[#594833] bg-[#0d0b0e] px-3 text-sm tracking-widest text-[#ffe4b5]"
                   />
@@ -677,9 +836,9 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                       data-testid="auth-otp-input"
                       type="text"
                       inputMode="numeric"
-                      maxLength={6}
+                      maxLength={8}
                       value={code}
-                      onChange={(e) => setCode(e.target.value)}
+                      onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
                       placeholder="6 chữ số"
                       className="w-full min-h-[44px] rounded-sm border border-[#594833] bg-[#0d0b0e] px-3 text-sm tracking-widest text-[#ffe4b5]"
                     />
@@ -724,6 +883,8 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                 Đăng Nhập Nhanh Bằng Google
               </button>
             </div>
+
+            {renderNativeServerSettings()}
           </div>
         )}
       </div>

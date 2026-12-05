@@ -57,6 +57,7 @@ import {
   createSoloWebSocket,
   fetchCurrentAccountStatus,
   fetchFriendsOverview,
+  isUsingLocalDeviceAccounts,
   type PublicPlayerFriendItem,
   rollSkinGachaOnServer,
   type SafeSelfUser,
@@ -631,14 +632,19 @@ export default function App() {
 
   // Real-time WebSocket connection for Solo 1vs1, Friend requests, and Live Invites
   useEffect(() => {
-    if (!authUser?.uid || !isOnline || serverSessionExpired) {
+    if (
+      !authUser?.uid ||
+      !isOnline ||
+      serverSessionExpired ||
+      isUsingLocalDeviceAccounts()
+    ) {
       wsRef.current?.close();
       wsRef.current = null;
       soloRoomRef.current = null;
       activeFightKeyRef.current = null;
       setSoloRoom(null);
       setPublicRooms([]);
-      if (!authUser?.uid) {
+      if (!authUser?.uid || isUsingLocalDeviceAccounts()) {
         setFriendsList([]);
         setPendingFriendCount(0);
       }
@@ -1476,6 +1482,12 @@ export default function App() {
 
   // WebSocket action dispatchers for Solo 1vs1
   const sendWs = useCallback((payload: unknown) => {
+    if (isUsingLocalDeviceAccounts()) {
+      setWsError(
+        'Solo 1vs1 cần kết nối máy chủ Online. Hãy mở Tài khoản → Cài đặt máy chủ Online để nhập link server đã deploy.',
+      );
+      return;
+    }
     const ws = wsRef.current;
     if (!ws || ws.readyState !== WebSocket.OPEN) {
       setWsError('Đang kết nối lại máy chủ Solo, vui lòng thử lại sau giây lát.');
