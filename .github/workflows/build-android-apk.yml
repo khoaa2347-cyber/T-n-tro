@@ -57,16 +57,30 @@ jobs:
             set -o pipefail
 
             MISSING_PKGS=()
-            [ ! -d "$SDK_DIR/platform-tools" ] && MISSING_PKGS+=("platform-tools")
-            [ ! -d "$SDK_DIR/platforms/android-36" ] && MISSING_PKGS+=("platforms;android-36")
-            [ ! -d "$SDK_DIR/build-tools/36.0.0" ] && MISSING_PKGS+=("build-tools;36.0.0")
-            [ ! -d "$SDK_DIR/build-tools/35.0.0" ] && MISSING_PKGS+=("build-tools;35.0.0")
+            if [ ! -d "$SDK_DIR/platform-tools" ]; then MISSING_PKGS+=("platform-tools"); fi
+            if [ ! -d "$SDK_DIR/platforms/android-36" ]; then MISSING_PKGS+=("platforms;android-36"); fi
+            if [ ! -d "$SDK_DIR/build-tools/36.0.0" ]; then MISSING_PKGS+=("build-tools;36.0.0"); fi
+            if [ ! -d "$SDK_DIR/build-tools/35.0.0" ]; then MISSING_PKGS+=("build-tools;35.0.0"); fi
 
             if [ "${#MISSING_PKGS[@]}" -gt 0 ]; then
               echo "Installing missing SDK packages: ${MISSING_PKGS[*]}"
-              sudo -E "$SDKMANAGER" --sdk_root="$SDK_DIR" "${MISSING_PKGS[@]}"
+              set +o pipefail
+              yes | sudo -E "$SDKMANAGER" --sdk_root="$SDK_DIR" "${MISSING_PKGS[@]}"
+              yes | sudo -E "$SDKMANAGER" --sdk_root="$SDK_DIR" --licenses > /dev/null 2>&1 || true
+              set -o pipefail
             fi
           fi
+
+          sudo chmod -R a+rwX "$SDK_DIR/licenses" 2>/dev/null || true
+          for dir in \
+            "$SDK_DIR/platform-tools" \
+            "$SDK_DIR/platforms/android-36" \
+            "$SDK_DIR/build-tools/35.0.0" \
+            "$SDK_DIR/build-tools/36.0.0"; do
+            if [ -d "$dir" ]; then
+              sudo chmod -R a+rX "$dir"
+            fi
+          done
 
           echo "Installed platforms:"
           ls -1 "$SDK_DIR/platforms" 2>/dev/null || true
@@ -102,8 +116,42 @@ jobs:
         run: |
           chmod +x android/gradlew
           cd android
-          ./gradlew assembleDebug --no-daemon --stacktrace
+          set +e
+          ./gradlew assembleDebug --no-daemon --stacktrace --console=plain --warning-mode=summary 2>&1 | tee ../gradle-build.log
+          GRADLE_EXIT=${PIPESTATUS[0]}
+          set -e
+          if [ "$GRADLE_EXIT" -ne 0 ]; then
+            {
+              echo "### Gradle build failed (exit code $GRADLE_EXIT)"
+              echo '```text'
+              grep -n -E '^(> Task .* FAILED|FAILURE:|ERROR:|e: |.*error: |\* What went wrong:|Caused by:)' ../gradle-build.log | head -n 60 || true
+              echo '```'
+              echo "#### What went wrong"
+              echo '```text'
+              awk '/^\* What went wrong:/{p=1} /^\* Try:/{p=0} p' ../gradle-build.log | head -n 40 || true
+              echo '```'
+              echo "#### Last 40 lines"
+              echo '```text'
+              tail -n 40 ../gradle-build.log || true
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            FIRST_ERR=$(awk '/^\* What went wrong:/{getline; gsub(/^[[:space:]]+/, ""); print; exit}' ../gradle-build.log)
+            if [ -z "$FIRST_ERR" ]; then
+              FIRST_ERR=$(grep -m 1 -E '^(> Task .* FAILED|FAILURE:|ERROR:|.*error: )' ../gradle-build.log || echo "Gradle assembleDebug exited with code $GRADLE_EXIT")
+            fi
+            echo "::error::${FIRST_ERR}"
+            exit "$GRADLE_EXIT"
+          fi
           test -f app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Upload Gradle error log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gradle-build-log
+          path: gradle-build.log
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Prepare APK output files
         run: |
